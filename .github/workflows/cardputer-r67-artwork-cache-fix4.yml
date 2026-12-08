@@ -1,0 +1,79 @@
+name: Cardputer R67 FIX4 artwork cache / UI native (NO FLASH)
+on:
+  push:
+    branches: [dev/cardputer-r67-artwork-cache-ui-fix4-20261208]
+    paths:
+      - 'cardputer/**'
+      - '.github/workflows/cardputer-r67-artwork-cache-fix4.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cardputer-artwork-r67:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Guard no SD thumbnail access on rapid selection / shared decode cache
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          art=Path('cardputer/src/cardputer_artwork.hpp').read_text()
+          ui=Path('cardputer/src/filer.cpp').read_text()
+          play=Path('cardputer/src/voice.cpp').read_text()
+          assert 'CACHE_SIDE=72' in art and 'CACHE_COUNT=3' in art
+          assert 'inline CoverCache* shared_entries()' in art
+          assert 'static CoverCache entries[CACHE_COUNT]' in art
+          assert 'if(!entry && allow_sd && warm(fullpath,kind))' in art
+          assert 'entry->image.pushRotateZoom' in art
+          assert 'browser_draw_info(chosen,false)' in ui
+          assert 'browser_draw_info(sel,true)' in ui
+          assert 'millis()-selected_at)>=140u' in ui
+          assert 'browser_draw_row(browser_rows_selection' in ui
+          assert 'cardputer_artwork::draw(cardputer_playing_path,kind,157,32,72)' in play
+          assert 'cardputer_artwork::draw(path,kind,161,31,62,eager_sd)' in ui
+          print('PASS: stable highlight only uses SD for art; 3-slot shared RGB565 LRU')
+          print('PASS: 62px browser reuses cached 72px now-playing art; partial list update')
+          PY
+      - name: Install pinned PlatformIO and original libraries
+        run: |
+          python3 -m pip install --disable-pip-version-check platformio 'click==8.1.8'
+          pio pkg install -d cardputer -e m5stack-cardputer
+      - name: Native build Cardputer Standard
+        run: pio run -d cardputer -e m5stack-cardputer
+      - name: Preserve Standard firmware
+        run: |
+          mkdir -p cardputer/artwork_r67_fix4
+          cp cardputer/.pio/build/m5stack-cardputer/firmware.bin cardputer/artwork_r67_fix4/CARDPUTER_R67_ARTWORK_CACHE_FIX4_STANDARD.bin
+      - name: Native build Cardputer Classic
+        run: pio run -d cardputer -e m5stack-cardputer-classic
+      - name: Verify native app images and manifest
+        run: |
+          python3 - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          d=Path('cardputer/artwork_r67_fix4')
+          (d/'CARDPUTER_R67_ARTWORK_CACHE_FIX4_CLASSIC.bin').write_bytes(
+              Path('cardputer/.pio/build/m5stack-cardputer-classic/firmware.bin').read_bytes())
+          images={}
+          for p in sorted(d.glob('*.bin')):
+              b=p.read_bytes()
+              assert 250000<len(b)<0x5F0000 and b[0]==0xe9
+              images[p.name]={'size':len(b),'sha256':hashlib.sha256(b).hexdigest()}
+          assert len(images)==2
+          (d/'RESULT.json').write_text(json.dumps({
+            'title':'vgmM5 Cardputer R67 artwork/UI FIX4',
+            'native_build':'PASS','flash':'NOT PERFORMED',
+            'fix':'Shared 3x72px RGB565 image LRU, lazy 140ms SD access, incrementally painted browser',
+            'images':images,'board':'ESP32-S3 8MB',
+            'app_only_offset':'0x10000','live_ui_speed':'NOT MEASURED ON HARDWARE'
+          },indent=2)+'\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CARDPUTER-R67-ARTWORK-CACHE-FIX4-NATIVE-NOFLASH
+          path: cardputer/artwork_r67_fix4/
+          retention-days: 14
