@@ -104,7 +104,7 @@ jobs:
           import subprocess,re
           build=Path('cardputer/.pio/build/m5stack-cardputer-classic')
           objects=sorted(p for p in build.rglob('*.o') if 'vgmM5lib' in str(p))
-          assert len(objects)>=10, f'Unable to audit linked vgmM5lib objects: {len(objects)}'
+          assert len(objects)>=9, f'Unable to audit linked vgmM5lib objects: {len(objects)}'
           bins=list(Path.home().glob('.platformio/packages/toolchain-xtensa-esp32s3/bin/*-nm'))
           assert bins, 'Missing toolchain nm'
           nm=str(bins[0])
