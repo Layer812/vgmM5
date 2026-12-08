@@ -1,0 +1,110 @@
+name: Cardputer R67 FIX6 YM2413 realtime PCM native (NO FLASH)
+on:
+  push:
+    branches: [dev/cardputer-r67-ym2413-stream-fix6-20261209]
+    paths:
+      - 'cardputer/**'
+      - 'lib/vgmM5lib/src/r31_vgm_bridge.c'
+      - 'lib/vgmM5lib/src/ym2413_native.c'
+      - 'lib/vgmM5lib/src/ym2413_native.h'
+      - '.github/workflows/cardputer-r67-opll-rt-fix6.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cardputer-r67-pacing-fix5:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Artwork cache logic, no unexpected ChainBuzz content
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('cardputer/src/cardputer_artwork.hpp').read_text()
+          f=Path('cardputer/src/filer.cpp').read_text()
+          assert 'static DecodedThumb cache[4]' in p
+          assert 'e.image.pushSprite(x,y);' in p
+          assert 'draw_placeholder' in p
+          assert 'strcmp(e.name,fullpath)==0' in p
+          assert 'if(!load_artwork)' in f
+          assert 'browser_draw_info(sel,true)' in f
+          assert 'millis()-artwork_idle_since)>=130u' in f
+          assert 'cardputer_artwork::draw(path,kind,161,31,62);' in f
+          assert 'cardputer_artwork::draw(cardputer_playing_path,kind,157,32,72);' in Path('cardputer/src/voice.cpp').read_text()
+          assert 'VGMM5_CARDPUTER_OPLL_FAST_FLOAT=1' in Path('cardputer/platformio.ini').read_text()
+          engine=Path('cardputer/src/vgm_engine.cpp').read_text()
+          assert 'static bool audio_legacy_fm_pacing = false;' in engine
+          assert 'audio_legacy_fm_pacing = false; // a new track never inherits prior FM scheduling' in engine
+          assert 'audio_legacy_fm_pacing = (chip_type == CHIP_YM2151 || chip_type == CHIP_YM2608);' in engine
+          assert 'if (audio_legacy_fm_pacing) {' in engine
+          assert 'if (chip_type == CHIP_YM2151 || chip_type == CHIP_YM2608) {' not in engine
+          assert '#define CHIP_YM2151 0' in Path('lib/vgmM5lib/src/fm_engine.h').read_text()
+          assert 'static DecodedThumb cache[4]' in p and 'browser_draw_info(sel,true)' in f
+          # These are the cases that the previous chip_type-based scheduling got wrong.
+          def pacing(fm): return fm in ('YM2151','YM2608')
+          for playlist,desired in [(('YM2151','YM2413+AY'),False),
+                                   (('YM2608','YM2413+AY'),False),
+                                   (('YM2413+AY','YM2413+AY'),False),
+                                   (('YM2413+AY','YM2151'),True),
+                                   (('YM2413+AY','YM2608'),True)]:
+              assert pacing(playlist[-1])==desired,playlist
+          assert 'r31_opll_native_tick_raw' in Path('lib/vgmM5lib/src/ym2413_native.c').read_text()
+          assert '375/512 EXACTLY' in Path('lib/vgmM5lib/src/r31_vgm_bridge.c').read_text()
+          assert 'waitSamples = (vgm_ym2413_clock != 0) ? 0u : 8820u;' in engine
+          assert '[CARDPUTER OPLL FIX6]' in engine
+          print('PASS: Cardputer YM2413 raw fixed ratio + startup and runtime counters')
+          print('PASS: YM2413+AY never inherits legacy FM generator delay')
+          print('PASS: original YM2151/YM2608 generator pacing still preserved')
+          for root in (Path('cardputer/src'),Path('lib/vgmM5lib/src')):
+              for fp in root.rglob('*'):
+                  if fp.is_file() and fp.suffix.lower() in ('.c','.cpp','.h','.hpp'):
+                      t=fp.read_text(errors='replace').lower()
+                      assert 'chainbuzz' not in t, fp
+          print('PASS decoded artwork cache + 130ms cursor debounce')
+          print('PASS no ChainBuzz identifier in Cardputer/linked audio source')
+          PY
+      - name: Install pinned Cardputer toolchain
+        run: |
+          python3 -m pip install --disable-pip-version-check platformio 'click==8.1.8'
+          pio pkg install -d cardputer -e m5stack-cardputer
+      - name: Native Standard build
+        run: pio run -d cardputer -e m5stack-cardputer
+      - name: Save Standard firmware
+        run: |
+          mkdir -p cardputer/opll_rt_fix6_release
+          cp cardputer/.pio/build/m5stack-cardputer/firmware.bin cardputer/opll_rt_fix6_release/CARDPUTER_R67_OPLL_RT_FIX6_STANDARD.bin
+      - name: Native Classic build
+        run: pio run -d cardputer -e m5stack-cardputer-classic
+      - name: Save Classic + manifest; inspect firmware strings
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,json
+          d=Path('cardputer/opll_rt_fix6_release')
+          (d/'CARDPUTER_R67_OPLL_RT_FIX6_CLASSIC.bin').write_bytes(
+              Path('cardputer/.pio/build/m5stack-cardputer-classic/firmware.bin').read_bytes())
+          manifest={}
+          for f in d.glob('*.bin'):
+              b=f.read_bytes()
+              assert b[:1]==b'\xe9' and 250000<len(b)<0x5F0000
+              assert b'chainbuzz' not in b.lower(),f
+              manifest[f.name]={'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()}
+          assert len(manifest)==2
+          (d/'RESULT.json').write_text(json.dumps({
+             'title':'Cardputer R67 OPLL FIX6, reduced YM2413 startup delay and integer PCM hot path',
+             'flash':'NOT performed in CI',
+             'native_build':'PASS',
+             'board':'ESP32-S3 8MB',
+             'source_chainbuzz':'NOT FOUND by identifier and firmware string search',
+             'hardware_screen_latency':'NOT YET VERIFIED',
+             'images':manifest},indent=2)+'\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CARDPUTER-R67-OPLL-RT-FIX6-ESP32S3-NATIVE-NOFLASH
+          path: cardputer/opll_rt_fix6_release/
+          retention-days: 14

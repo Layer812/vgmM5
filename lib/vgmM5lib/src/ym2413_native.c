@@ -287,8 +287,8 @@ static int native_tick(const ym2413_core *s,r31_opll_native *p){
 void r31_opll_native_init(r31_opll_native *p){
  memset(p,0,sizeof(*p));p->noise=1;
 }
-float r31_opll_native_tick(const ym2413_core *s,r31_opll_native *p){
- if(!s||!p||!s->clock_hz||!s->sample_rate)return 0.0f;
+int32_t r31_opll_native_tick_raw(const ym2413_core *s,r31_opll_native *p){
+ if(!s||!p||!s->clock_hz||!s->sample_rate)return 0;
  if(!p->patches[0])r31_opll_native_refresh_patches(s,p);
  p->clock_accum+=s->clock_hz;
  uint64_t divisor=72ull*s->sample_rate;
@@ -297,5 +297,9 @@ float r31_opll_native_tick(const ym2413_core *s,r31_opll_native *p){
    p->last_pcm=(int32_t)native_tick(s,p);
  }
  p->samples++;
- return (float)p->last_pcm/(4096.0f*9.0f);
+ return p->last_pcm;
+}
+/* The public float API is unchanged for CoreS3 and all other platforms. */
+float r31_opll_native_tick(const ym2413_core *s,r31_opll_native *p){
+ return (float)r31_opll_native_tick_raw(s,p)/(4096.0f*9.0f);
 }
