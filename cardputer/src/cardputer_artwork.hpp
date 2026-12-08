@@ -156,9 +156,11 @@ static inline float scale_to_fit(int width,int height,int side) {
   const int longest=width>height?width:height;
   return longest>side ? (float)side/(float)longest : 1.0f;
 }
-static inline bool draw_real(const char* path,int x,int y,int side) {
-  if(!path||!exists_regular(path))return false;
-  auto& lcd=M5Cardputer.Display;
+template<typename Target>
+static inline bool draw_real(Target& lcd,const char* path,int x,int y,int side) {
+  // Candidate existence/regularity was checked during resolve(); the
+  // image reader itself validates the opened file and handles bad data.
+  if(!path)return false;
   int width=side,height=side;
   bool is_png=ext_is(path,".png");
   if(is_png) {
@@ -180,8 +182,8 @@ static inline bool draw_real(const char* path,int x,int y,int side) {
 
 // Always draws a proper colorful thumbnail even with no matching cover.jpg.
 // This makes the browser useful on a plain microSD card full of VGM/MDX files.
-static inline void draw_default(const char* track,Kind kind,int x,int y,int side) {
-  auto& lcd=M5Cardputer.Display;
+template<typename Target>
+static inline void draw_default(Target& lcd,const char* track,Kind kind,int x,int y,int side) {
   const uint32_t seed=hash_path(track);
   const uint16_t palette[]={0x1595,0x32B2,0x29AA,0x6264,0x492C,0x3BC5};
   const uint16_t accent=palette[(seed>>4)%6u];
@@ -212,21 +214,105 @@ static inline void draw_default(const char* track,Kind kind,int x,int y,int side
   lcd.drawCenterString(kind==FOLDER?"DIR":kind==PARENT?"../":
                         kind==MDX?"MDX":"VGM",x+side/2,y+side-18);
 }
+// R67 FIX4: shared decoded artwork, not a cache of file *paths* alone.
+// The old browser called SD.exists/Open many times and decoded PNG/JPEG on
+// *every* selection, then decoded the identical cover on Now Playing.
+// This one RAM cache is shared across filer.cpp and voice.cpp via the
+// externally-linked inline function (NOT 'static inline', which would make
+// a separate cache in each translation unit).
+static constexpr int CACHE_SIDE=72;
+static constexpr int CACHE_COUNT=3; // 3 * 72 * 72 * 2 = 31,104 RGB565 bytes
+struct CoverCache {
+  LGFX_Sprite image;
+  char key[320];
+  Kind kind;
+  uint32_t age;
+  bool ready;
+  CoverCache() : image(&M5Cardputer.Display), kind(PARENT), age(0), ready(false) {
+    key[0]=0;
+  }
+};
+inline CoverCache* shared_entries() {
+  static CoverCache entries[CACHE_COUNT];
+  return entries;
+}
+inline uint32_t& shared_age() {
+  static uint32_t age=0;
+  return age;
+}
+inline CoverCache* find_cached(const char* key,Kind kind) {
+  if(!key||!*key)return nullptr;
+  CoverCache* entries=shared_entries();
+  for(int i=0;i<CACHE_COUNT;++i) {
+    if(entries[i].ready && entries[i].kind==kind &&
+       strcmp(entries[i].key,key)==0) {
+      entries[i].age=++shared_age();
+      return &entries[i];
+    }
+  }
+  return nullptr;
+}
+// Called once for a *settled* highlight after a short idle period, or
+// once on playback if there was no time to warm it in the browser.
+// A missing/bad sidecar is cached as the local fallback tile too.
+inline bool warm(const char* key,Kind kind) {
+  if(kind==PARENT || !key || !*key)return false;
+  if(find_cached(key,kind))return true;
+  CoverCache* entries=shared_entries();
+  CoverCache* slot=&entries[0];
+  for(int i=0;i<CACHE_COUNT;++i) {
+    if(!entries[i].ready) { slot=&entries[i]; break; }
+    if(entries[i].age<slot->age)slot=&entries[i];
+  }
+  // Clear old identity before allocating/repainting. On allocation failure
+  // the UI draws a deterministic no-SD fallback instead.
+  slot->ready=false;
+  const int n=snprintf(slot->key,sizeof(slot->key),"%s",key);
+  if(n<0 || (size_t)n>=sizeof(slot->key))return false;
+  slot->kind=kind;
+  slot->image.setColorDepth(16);
+  if(slot->image.getBuffer()==nullptr && !slot->image.createSprite(CACHE_SIDE,CACHE_SIDE))
+    return false;
+  slot->image.fillScreen(0x0842);
+  bool rendered=false;
+  char candidate[320]={};
+  for(unsigned which=0;which<22 && !rendered;++which) {
+    if(!resolve(key,kind,candidate,sizeof(candidate),which))break;
+    slot->image.fillRect(0,0,CACHE_SIDE,CACHE_SIDE,0x0842);
+    rendered=draw_real(slot->image,candidate,0,0,CACHE_SIDE);
+    if(!rendered)Serial.printf("Cardputer cover decode failed: %s\n",candidate);
+  }
+  if(!rendered)draw_default(slot->image,key,kind,0,0,CACHE_SIDE);
+  slot->image.setPivot(CACHE_SIDE/2,CACHE_SIDE/2);
+  slot->ready=true;
+  slot->age=++shared_age();
+  return true;
+}
+// During fast scrolling allow_sd=false: NO SD.exists, File.open or PNG/JPEG
+// decoder is executed. Once stable, warm() runs and draw() uses only RGB565.
+// Both the 62px browser and 72px playback image reuse the exact same 72px
+// decoded bitmap (nearest-neighbour rotate/zoom for the small browser tile).
 static inline void draw(const char* fullpath,Kind kind,
-                        int x,int y,int side) {
+                        int x,int y,int side,bool allow_sd=true) {
   auto& lcd=M5Cardputer.Display;
   if(side<16)return;
   lcd.fillRoundRect(x-2,y-2,side+4,side+4,4,0x09C4);
-  char candidate[320]={};
-  bool rendered=false;
-  // Try next file on decode failure (e.g. unsupported indexed/animated PNG).
-  for(unsigned which=0;which<22&&!rendered;++which) {
-    if(!resolve(fullpath,kind,candidate,sizeof(candidate),which))break;
+  CoverCache* entry=find_cached(fullpath,kind);
+  if(!entry && allow_sd && warm(fullpath,kind))
+    entry=find_cached(fullpath,kind);
+  if(entry && entry->image.getBuffer()) {
+    if(side==CACHE_SIDE)entry->image.pushSprite(x,y);
+    else {
+      const float scale=(float)side/(float)CACHE_SIDE;
+      entry->image.pushRotateZoom((float)x+(float)side*0.5f,
+                                  (float)y+(float)side*0.5f,
+                                  0.0f,scale,scale);
+    }
+  } else {
+    // Instant default art on cursor move, without touching the SD card.
     lcd.fillRect(x,y,side,side,0x0842);
-    rendered=draw_real(candidate,x,y,side);
-    if(!rendered)Serial.printf("Cardputer cover decode failed: %s\n",candidate);
+    draw_default(lcd,fullpath,kind,x,y,side);
   }
-  if(!rendered)draw_default(fullpath,kind,x,y,side);
   lcd.drawRoundRect(x-2,y-2,side+4,side+4,4,0x35AA);
 }
 } // namespace cardputer_artwork
