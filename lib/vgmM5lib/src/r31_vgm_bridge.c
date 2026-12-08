@@ -55,7 +55,14 @@ int32_t r31_vgm_bridge_next(r31_vgm_bridge *ctx) {
     }
     ctx->transient_off_mask=ctx->transient_retrigger_mask=0;
     float pcm = r31_opll_native_tick(&ctx->chip, &ctx->native);
+#if defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)
+    // Cardputer-specific ES32-S3 hardware FPU path; other platforms keep
+    // exact historical double/lrint PCM. This is frame-domain PCM scaling,
+    // not a clock or envelope-rate modification.
+    long v = lrintf(pcm * 27000.0f);
+#else
     long v = lrint((double)pcm * 27000.0);
+#endif
     if (v > INT32_MAX) v = INT32_MAX;
     if (v < INT32_MIN) v = INT32_MIN;
     ctx->frames++;
