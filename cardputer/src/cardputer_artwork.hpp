@@ -226,11 +226,11 @@ struct DecodedThumb {
     name[0] = 0;
   }
 };
-static inline DecodedThumb* thumbnails() {
+inline DecodedThumb* thumbnails() {
   static DecodedThumb cache[4];
   return cache;
 }
-static inline uint32_t& age_counter() {
+inline uint32_t& age_counter() {
   static uint32_t age = 0;
   return age;
 }
