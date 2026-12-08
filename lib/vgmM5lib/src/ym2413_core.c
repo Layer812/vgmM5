@@ -58,10 +58,14 @@ void ym2413_write(ym2413_core *s, uint8_t reg, uint8_t data) {
         refresh_drums(s);
     }
 }
-double ym2413_nominal_hz(const ym2413_core *s,unsigned channel) {
-    if(channel>=YM2413_CHANNELS || s->sample_rate==0) return 0.0;
+ym2413_hz_t ym2413_nominal_hz(const ym2413_core *s,unsigned channel) {
+    if(channel>=YM2413_CHANNELS || s->sample_rate==0) return 0.0f;
     /* YM2413: f = fnum * 2^(block-1) * master_clock / (72*2^18)
        This is a register-derived estimate only, NOT verified synthesized PCM. */
     const ym2413_channel *c=&s->ch[channel];
+#if defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)
+    return ((float)c->fnum * (float)(1u<<c->block) * (float)s->clock_hz) / (72.0f*524288.0f);
+#else
     return ((double)c->fnum * (double)(1u<<c->block) * s->clock_hz) / (72.0*524288.0);
+#endif
 }
