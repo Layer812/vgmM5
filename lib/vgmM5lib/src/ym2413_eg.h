@@ -23,13 +23,13 @@ void opll_eg_init(opll_eg *e, uint8_t ar, uint8_t dr, uint8_t sl, uint8_t rr, ui
 void opll_eg_key_on(opll_eg *e);
 void opll_eg_key_off(opll_eg *e);
 /* Advance one host sample at user-specified master_clock/72 EG ticks; returns STRICT stepped amplitude. */
-double opll_eg_tick(opll_eg *e, uint32_t master_clock, uint32_t sample_rate);
+opll_amp_t opll_eg_tick(opll_eg *e, uint32_t master_clock, uint32_t sample_rate);
 /* R6: same 72/1 native EG step, eliminating per-slot 64-bit time division. */
-double opll_eg_tick_native(opll_eg *e);
+opll_amp_t opll_eg_tick_native(opll_eg *e);
 #if defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)
 /* Return-free native clock step used only by the Cardputer audio hot path. */
 void opll_eg_step_native(opll_eg *e);
 #endif
 /* View interpolation only, does not advance EG state. fraction is 0..1 within sample interval. */
-double opll_eg_smooth_view(const opll_eg *e, double fraction);
+opll_amp_t opll_eg_smooth_view(const opll_eg *e, opll_amp_t fraction);
 #endif
