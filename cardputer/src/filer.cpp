@@ -85,8 +85,15 @@ void drawJPChar(byte x, byte y, char *data) {
 
 // R67 browser help is a full-screen overlay. M toggles without losing cursor.
 static bool browser_help_visible = false;
+// Only invalidate the row cache on page changes, overlay transitions, or a
+// directory rescan. Artwork cache remains alive across tracks/screens.
+static bool browser_rows_valid = false;
+static int browser_rows_offset = -1;
+static int browser_rows_selection = -1;
+static bool browser_rows_start = false;
 
 void dispmenu() {
+  browser_rows_valid = false; // Full-screen help replaces the cached rows.
   browser_help_visible = true;
   auto& lcd = M5Cardputer.Display;
   lcd.fillScreen(BLACK);
@@ -188,6 +195,7 @@ bool ismdxfile(const char *fileName) {
 }
 
 int makevgmlist(fs::FS &fs) {
+  browser_rows_valid = false; // SD folder entries may have changed.
   int i = 0;
   if (filelist == nullptr) {
       filelist = (struct fl *)malloc(sizeof(struct fl) * LISTMAX);
@@ -248,7 +256,7 @@ static bool browser_make_path(char* out, size_t cap, const char* item) {
   return written >= 0 && (size_t)written < cap;
 }
 
-static void browser_draw_info(int selection) {
+static void browser_draw_info(int selection,bool eager_sd=false) {
   auto& lcd=M5Cardputer.Display;
   lcd.fillRect(144,27,96,108,BLACK);
   lcd.drawFastVLine(143,27,108,0x2C68);
@@ -265,7 +273,7 @@ static void browser_draw_info(int selection) {
       entry.type==TYPE_SDIR ? cardputer_artwork::FOLDER :
       entry.type==TYPE_MDX ? cardputer_artwork::MDX : cardputer_artwork::VGM;
   // The *same* art resolver draws the browser and now-playing views.
-  cardputer_artwork::draw(path,kind,161,31,62);
+  cardputer_artwork::draw(path,kind,161,31,62,eager_sd);
 
   const char* format=dir?"DIR":entry.type==TYPE_MDX?"MDX":"VGM";
   String ext=String(strrchr(name,'.')?strrchr(name,'.'):"");
@@ -274,7 +282,9 @@ static void browser_draw_info(int selection) {
   String sizeinfo="";
   String chips=dir?(entry.type==TYPE_UDIR?"PARENT /":"OPEN /"):"AUDIO FILE";
 
-  if(!dir) {
+  // File size/header opens are postponed until the selection settles,
+  // never while keys are held down scrolling through the list.
+  if(!dir && eager_sd) {
     File file=SD.open(path, FILE_READ);
     if(file&&!file.isDirectory()) {
       const uint32_t length=(uint32_t)file.size();
@@ -311,48 +321,66 @@ static void browser_draw_info(int selection) {
   lcd.drawString(chips,148,117);
 }
 
+// Draw ONLY the old and new highlighted rows for single-step navigation.
+// The former implementation cleared/re-rendered the entire five-row list
+// and re-opened artwork + VGM metadata on every key press.
+static void browser_draw_row(int idx,int offset,int chosen,bool start) {
+  const int row=idx-offset;
+  if(!filelist || idx<0 || idx>=filenum || row<0 || row>=DISPMAX)return;
+  auto& lcd=M5Cardputer.Display;
+  const int y=29+row*21;
+  lcd.fillRect(2,y,139,20,BLACK);
+  const bool focus=idx==chosen;
+  const bool dir=filelist[idx].type==TYPE_SDIR ||
+                 filelist[idx].type==TYPE_UDIR;
+  if(focus)lcd.fillRoundRect(2,y,139,20,2,start?0x5BC0:0x03A0);
+  lcd.setTextSize(1.5f);
+  lcd.setTextWrap(false);
+  lcd.setTextColor(focus?BLACK:(dir?CYAN:
+                   filelist[idx].type==TYPE_MDX?YELLOW:WHITE));
+  const char* name=(const char*)filelist[idx].filename;
+  const char* slash=strrchr(name,'/');
+  if(slash&&slash[1])name=slash+1;
+  String title=String(name);
+  if(dir && (title.length()==0 || !title.endsWith("/")))title += "/";
+  while(title.length() && lcd.textWidth(title)>130) {
+    int cut=(int)title.length()-1;
+    const bool suffix=dir&&title.endsWith("/");
+    if(suffix) {
+      title.remove(title.length()-1);
+      cut=(int)title.length()-1;
+    }
+    while(cut>0 && (((uint8_t)title[(unsigned)cut]&0xC0u)==0x80u))--cut;
+    title.remove((unsigned)cut);
+    if(suffix)title += "/";
+  }
+  lcd.drawString(title,6,y+2);
+}
 void dispfiles(int offset, int chosen, bool start) {
   if(browser_help_visible)return;
   auto& lcd=M5Cardputer.Display;
-  lcd.fillRect(0,27,143,108,BLACK);
-  lcd.setTextSize(1.5f);
-  lcd.setTextWrap(false);
-  for(int row=0;row<DISPMAX&&row+offset<filenum;++row) {
-    const int idx=row+offset;
-    if(idx<0||!filelist)break;
-    const int y=29+row*21;
-    const bool focus=idx==chosen;
-    const bool dir=filelist[idx].type==TYPE_SDIR ||
-                   filelist[idx].type==TYPE_UDIR;
-    if(focus)lcd.fillRoundRect(2,y,139,20,2,start?0x5BC0:0x03A0);
-    lcd.setTextColor(focus?BLACK:(dir?CYAN:
-                     filelist[idx].type==TYPE_MDX?YELLOW:WHITE));
-    const char* name=(const char*)filelist[idx].filename;
-    const char* slash=strrchr(name,'/');
-    if(slash&&slash[1])name=slash+1;
-    // Cyan folder names end with a slash to keep the list compact.
-    String text=String(name);
-    if(dir && (text.length()==0 || !text.endsWith("/")))text += "/";
-    const int width=130;
-    while(text.length() && lcd.textWidth(text)>width) {
-      int cut=(int)text.length()-1;
-      // Preserve folder "/" on truncated names.
-      const bool suffix=dir&&text.endsWith("/");
-      if(suffix) {
-        text.remove(text.length()-1);
-        cut=(int)text.length()-1;
-      }
-      while(cut>0 && (((uint8_t)text[(unsigned)cut]&0xC0u)==0x80u))--cut;
-      text.remove((unsigned)cut);
-      if(suffix)text += "/";
-    }
-    lcd.drawString(text,6,y+2);
+  const bool full=!browser_rows_valid || browser_rows_offset!=offset ||
+                   browser_rows_start!=start;
+  const bool moved=browser_rows_selection!=chosen;
+  if(full) {
+    lcd.fillRect(0,27,143,108,BLACK);
+    for(int row=0;row<DISPMAX && row+offset<filenum;++row)
+      browser_draw_row(row+offset,offset,chosen,start);
+  } else if(moved) {
+    browser_draw_row(browser_rows_selection,offset,chosen,start);
+    browser_draw_row(chosen,offset,chosen,start);
   }
-  browser_draw_info(chosen);
+  if(full||moved)browser_draw_info(chosen,false); // NO SD I/O on keypress
+  browser_rows_valid=true;
+  browser_rows_offset=offset;
+  browser_rows_selection=chosen;
+  browser_rows_start=start;
 }
 
 int selectfile() {
   browser_help_visible=false;
+  bool detail_warmed=false;
+  uint32_t selected_at=millis();
   if(filenum<0)filenum=0;
   if(filenum>0&&sel>=filenum)sel=filenum-1;
   if(sel<0)sel=0;
@@ -389,6 +417,13 @@ int selectfile() {
 
   while(1) {
     delay(10); // Keyboard polling must yield to the sound and DMA tasks.
+    // R67 FIX4: one SD metadata read + one PNG/JPEG decode per stable
+    // selection. Hold the highlight ~140ms before any expensive I/O.
+    if(!detail_warmed && filenum>0 && !browser_help_visible &&
+       (uint32_t)(millis()-selected_at)>=140u) {
+      browser_draw_info(sel,true);
+      detail_warmed=true;
+    }
     M5Cardputer.update();
     if(!M5Cardputer.Keyboard.isChange())continue;
     const auto state=M5Cardputer.Keyboard.keysState();
@@ -399,6 +434,8 @@ int selectfile() {
         disptitle(STATCLR,(char*)"");
         if(filenum>0)dispfiles(disp,sel,false);
         else return -1;
+        detail_warmed=false;
+        selected_at=millis();
       } else {
         dispmenu();
       }
@@ -409,6 +446,8 @@ int selectfile() {
       disptitle(STATCLR,(char*)"");
       if(filenum>0)dispfiles(disp,sel,false);
       else return -1;
+      detail_warmed=false;
+      selected_at=millis();
       continue;
     }
     if(filenum==0) {
@@ -431,6 +470,8 @@ int selectfile() {
     if(moved) {
       disp=(sel/DISPMAX)*DISPMAX;
       dispfiles(disp,sel,false);
+      detail_warmed=false;
+      selected_at=millis();
       continue;
     }
     if(M5Cardputer.Keyboard.isKeyPressed(' ')||state.enter) {
