@@ -30,7 +30,12 @@ void ym2413_init(ym2413_core *s, uint32_t clock_hz, uint32_t sample_rate);
 void ym2413_set_eg_mode(ym2413_core *s, ym2413_eg_mode mode);
 void ym2413_write(ym2413_core *s, uint8_t reg, uint8_t data);
 /* Returns nominal fundamental frequency, NOT a measured synthesized pitch. */
-double ym2413_nominal_hz(const ym2413_core *s, unsigned channel);
+#if defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)
+typedef float ym2413_hz_t;
+#else
+typedef double ym2413_hz_t;
+#endif
+ym2413_hz_t ym2413_nominal_hz(const ym2413_core *s, unsigned channel);
 #ifdef __cplusplus
 }
 #endif

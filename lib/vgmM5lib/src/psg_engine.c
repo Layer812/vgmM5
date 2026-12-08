@@ -30,10 +30,17 @@ void psg_engine_init(PSGSoundEngine *engine, uint32_t sample_rate, uint32_t sn_c
 
     // ボリュームテーブルの作成 (2dB step)
     // 最大音量を適度な値(例: 8000)に設定し、1段ごとに2dB減衰させる
+#if defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)
+    const float MAX_VOL = 8000.0f;
+    for (int i = 0; i < 15; i++) {
+        sn->vol_table[i] = (int32_t)(MAX_VOL * powf(10.0f, -(i * 2.0f) / 20.0f));
+    }
+#else
     const double MAX_VOL = 8000.0;
     for (int i = 0; i < 15; i++) {
         sn->vol_table[i] = (int32_t)(MAX_VOL * pow(10.0, -(i * 2.0) / 20.0));
     }
+#endif
     sn->vol_table[15] = 0; // 15は完全な無音
 }
 

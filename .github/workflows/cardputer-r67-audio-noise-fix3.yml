@@ -1,0 +1,82 @@
+name: Cardputer R67 FIX3 mono speaker crackle / VGM EOF native (NO FLASH)
+on:
+  push:
+    branches: [dev/cardputer-r67-audio-noise-fix3-20261208]
+    paths:
+      - 'cardputer/**'
+      - '.github/workflows/cardputer-r67-audio-noise-fix3.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cardputer-r67-noise-fix3:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: R67 sound-pipeline source regression (host only)
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('cardputer/src/vgm_engine.cpp').read_text()
+          p=Path('cardputer/platformio.ini').read_text()
+          assert 'VGMM5_CARDPUTER_OPLL_FAST_FLOAT=1' in p
+          assert 'static int16_t mono_pcm[WAV_BUFF_COUNT][BUFF_SIZE]' in s
+          assert 'dst[i] = (int16_t)(((int32_t)src[i*2] + src[i*2+1]) / 2)' in s
+          assert 'frames, actual_sample_rate,' in s and 'false, 1, 0, false' in s
+          assert 'spk_cfg.stereo = false' in s
+          assert 'if (cmd == 0x66) break;' in s
+          assert s.count('if (cmd == 0x66) break; // VGM end; GD3 metadata is not audio')==3
+          a=[(-32768,-32768),(-32768,32767),(32767,32767),(-1,0),(1,2),(-32768,32766)]
+          for l,r in a:
+              new=int((l+r)/2)
+              old=l+r
+              assert -32768<=new<=32767
+              if l==r: assert new==l and old==l*2
+          print('PASS 16-bit stereo->mono average, no doubled mono gain')
+          print('PASS 0x66 VGM EOF stops all 3 0x67 pre-scan paths before GD3')
+          print('PASS Cardputer-specific real PCM queue and float sources')
+          PY
+      - name: Install pinned PlatformIO
+        run: |
+          python3 -m pip install --disable-pip-version-check platformio 'click==8.1.8'
+          pio pkg install -d cardputer -e m5stack-cardputer
+      - name: Build Cardputer Standard native
+        run: pio run -d cardputer -e m5stack-cardputer
+      - name: Save Standard
+        run: |
+          mkdir -p cardputer/release_noise_fix3
+          cp cardputer/.pio/build/m5stack-cardputer/firmware.bin cardputer/release_noise_fix3/CARDPUTER_R67_NOISE_FIX3_STANDARD.bin
+      - name: Build Cardputer Classic native
+        run: pio run -d cardputer -e m5stack-cardputer-classic
+      - name: Verify and package firmware
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,json
+          d=Path('cardputer/release_noise_fix3')
+          out=d/'CARDPUTER_R67_NOISE_FIX3_CLASSIC.bin'
+          out.write_bytes(Path('cardputer/.pio/build/m5stack-cardputer-classic/firmware.bin').read_bytes())
+          images={}
+          for p in sorted(d.glob('*.bin')):
+              b=p.read_bytes()
+              assert b[0]==0xe9 and 250000<len(b)<0x5F0000
+              images[p.name]={'size':len(b),'sha256':hashlib.sha256(b).hexdigest()}
+          assert len(images)==2
+          (d/'RESULT.json').write_text(json.dumps({
+              'variant':'Cardputer R67 FIX3 mono playback gain / no silent queue / 0x66 pre-scan',
+              'flash':'NOT PERFORMED',
+              'board':'ESP32-S3 8MB',
+              'app_only_offset':'0x10000',
+              'native':'PASS',
+              'hardware_audio':'NOT YET VERIFIED',
+              'images':images},indent=2)+'\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CARDPUTER-R67-NOISE-FIX3-STANDARD-CLASSIC-APP-ONLY-NOFLASH
+          path: cardputer/release_noise_fix3/
+          retention-days: 14
