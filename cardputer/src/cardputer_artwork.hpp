@@ -156,9 +156,9 @@ static inline float scale_to_fit(int width,int height,int side) {
   const int longest=width>height?width:height;
   return longest>side ? (float)side/(float)longest : 1.0f;
 }
-static inline bool draw_real(const char* path,int x,int y,int side) {
+template<typename Canvas>
+static inline bool draw_real(Canvas& lcd,const char* path,int x,int y,int side) {
   if(!path||!exists_regular(path))return false;
-  auto& lcd=M5Cardputer.Display;
   int width=side,height=side;
   bool is_png=ext_is(path,".png");
   if(is_png) {
@@ -180,8 +180,8 @@ static inline bool draw_real(const char* path,int x,int y,int side) {
 
 // Always draws a proper colorful thumbnail even with no matching cover.jpg.
 // This makes the browser useful on a plain microSD card full of VGM/MDX files.
-static inline void draw_default(const char* track,Kind kind,int x,int y,int side) {
-  auto& lcd=M5Cardputer.Display;
+template<typename Canvas>
+static inline void draw_default(Canvas& lcd,const char* track,Kind kind,int x,int y,int side) {
   const uint32_t seed=hash_path(track);
   const uint16_t palette[]={0x1595,0x32B2,0x29AA,0x6264,0x492C,0x3BC5};
   const uint16_t accent=palette[(seed>>4)%6u];
@@ -212,21 +212,103 @@ static inline void draw_default(const char* track,Kind kind,int x,int y,int side
   lcd.drawCenterString(kind==FOLDER?"DIR":kind==PARENT?"../":
                         kind==MDX?"MDX":"VGM",x+side/2,y+side-18);
 }
-static inline void draw(const char* fullpath,Kind kind,
-                        int x,int y,int side) {
-  auto& lcd=M5Cardputer.Display;
-  if(side<16)return;
+// R67 FIX4: cache *decoded RGB565 pixels*, not just image paths or raw JPEG.
+// Four recent cover bitmaps in RAM; no writes to microSD and no background
+// decode during fast cursor movement. Both browser and playback reuse sprites.
+struct DecodedThumb {
+  LGFX_Sprite image;
+  char name[320];
+  Kind kind;
+  uint16_t side;
+  uint32_t age;
+  bool valid;
+  DecodedThumb():image(&M5Cardputer.Display),kind(VGM),side(0),age(0),valid(false) {
+    name[0] = 0;
+  }
+};
+static inline DecodedThumb* thumbnails() {
+  static DecodedThumb cache[4];
+  return cache;
+}
+static inline uint32_t& age_counter() {
+  static uint32_t age = 0;
+  return age;
+}
+template<typename Canvas>
+static inline void render_cover(Canvas& lcd,const char* fullpath,Kind kind,
+                                int x,int y,int side) {
   lcd.fillRoundRect(x-2,y-2,side+4,side+4,4,0x09C4);
   char candidate[320]={};
   bool rendered=false;
-  // Try next file on decode failure (e.g. unsupported indexed/animated PNG).
   for(unsigned which=0;which<22&&!rendered;++which) {
     if(!resolve(fullpath,kind,candidate,sizeof(candidate),which))break;
     lcd.fillRect(x,y,side,side,0x0842);
-    rendered=draw_real(candidate,x,y,side);
+    rendered=draw_real(lcd,candidate,x,y,side);
     if(!rendered)Serial.printf("Cardputer cover decode failed: %s\n",candidate);
   }
-  if(!rendered)draw_default(fullpath,kind,x,y,side);
+  if(!rendered)draw_default(lcd,fullpath,kind,x,y,side);
+  lcd.drawRoundRect(x-2,y-2,side+4,side+4,4,0x35AA);
+}
+// Fast, SD-free placeholder while the user scrolls through filenames.
+static inline void draw_placeholder(const char* fullpath,Kind kind,
+                                    int x,int y,int side) {
+  auto& lcd=M5Cardputer.Display;
+  if(side<16)return;
+  lcd.fillRect(x-2,y-2,side+4,side+4,0x09C4);
+  draw_default(lcd,fullpath,kind,x,y,side);
+  lcd.drawRoundRect(x-2,y-2,side+4,side+4,4,0x35AA);
+}
+static inline void draw(const char* fullpath,Kind kind,
+                        int x,int y,int side) {
+  auto& lcd=M5Cardputer.Display;
+  if(!fullpath||side<16)return;
+  // A recent selection is pasted directly from the decoded sprite.
+  // No SD.exists, SD.open, JPEG marker scan, PNG header read or decode.
+  DecodedThumb* cache=thumbnails();
+  uint32_t stamp=++age_counter();
+  for(unsigned i=0;i<4;++i) {
+    DecodedThumb& e=cache[i];
+    if(e.valid&&e.side==side&&e.kind==kind
+        &&strcmp(e.name,fullpath)==0) {
+      e.age=stamp;
+      e.image.pushSprite(x,y);
+      return;
+    }
+  }
+  unsigned victim=0;
+  for(unsigned i=0;i<4;++i) {
+    if(!cache[i].valid){victim=i;break;}
+    if(cache[i].age<cache[victim].age)victim=i;
+  }
+  DecodedThumb& e=cache[victim];
+  e.valid=false;
+  if(e.side!=side) {
+    e.image.deleteSprite();
+    e.image.setColorDepth(16);
+    if(!e.image.createSprite(side,side)) {
+      // Still render in a low-memory situation; never hide artwork.
+      render_cover(lcd,fullpath,kind,x,y,side);
+      return;
+    }
+    e.side=(uint16_t)side;
+  }
+  // Leave a small margin in the sprite for its border.
+  e.image.fillSprite(0x09C4);
+  // The browser/frame covers use a 2px border; render it on LCD, while
+  // the cached bitmap contains the actual square artwork.
+  char candidate[320]={};
+  bool rendered=false;
+  for(unsigned which=0;which<22&&!rendered;++which) {
+    if(!resolve(fullpath,kind,candidate,sizeof(candidate),which))break;
+    e.image.fillRect(0,0,side,side,0x0842);
+    rendered=draw_real(e.image,candidate,0,0,side);
+    if(!rendered)Serial.printf("Cardputer cover decode failed: %s\n",candidate);
+  }
+  if(!rendered)draw_default(e.image,fullpath,kind,0,0,side);
+  snprintf(e.name,sizeof(e.name),"%s",fullpath);
+  e.kind=kind; e.age=stamp; e.valid=true;
+  lcd.fillRect(x-2,y-2,side+4,side+4,0x09C4);
+  e.image.pushSprite(x,y);
   lcd.drawRoundRect(x-2,y-2,side+4,side+4,4,0x35AA);
 }
 } // namespace cardputer_artwork
