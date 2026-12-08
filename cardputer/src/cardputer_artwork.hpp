@@ -271,7 +271,9 @@ static inline void draw(const char* fullpath,Kind kind,
     if(e.valid&&e.side==side&&e.kind==kind
         &&strcmp(e.name,fullpath)==0) {
       e.age=stamp;
+      lcd.fillRect(x-2,y-2,side+4,side+4,0x09C4);
       e.image.pushSprite(x,y);
+      lcd.drawRoundRect(x-2,y-2,side+4,side+4,4,0x35AA);
       return;
     }
   }
