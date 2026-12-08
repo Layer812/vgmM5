@@ -1,0 +1,84 @@
+name: Cardputer R67 FIX4 artwork cache / no ChainBuzz native (NO FLASH)
+on:
+  push:
+    branches: [dev/cardputer-r67-artwork-cache-fix4-20261208]
+    paths:
+      - 'cardputer/**'
+      - '.github/workflows/cardputer-r67-artwork-cache-fix4.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cardputer-r67-artwork-fix4:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Artwork cache logic, no unexpected ChainBuzz content
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('cardputer/src/cardputer_artwork.hpp').read_text()
+          f=Path('cardputer/src/filer.cpp').read_text()
+          assert 'static DecodedThumb cache[4]' in p
+          assert 'e.image.pushSprite(x,y);' in p
+          assert 'draw_placeholder' in p
+          assert 'strcmp(e.name,fullpath)==0' in p
+          assert 'if(!load_artwork)' in f
+          assert 'browser_draw_info(sel,true)' in f
+          assert 'millis()-artwork_idle_since)>=130u' in f
+          assert 'cardputer_artwork::draw(path,kind,161,31,62);' in f
+          assert 'cardputer_artwork::draw(cardputer_playing_path,kind,157,32,72);' in Path('cardputer/src/voice.cpp').read_text()
+          assert 'VGMM5_CARDPUTER_OPLL_FAST_FLOAT=1' in Path('cardputer/platformio.ini').read_text()
+          for root in (Path('cardputer/src'),Path('lib/vgmM5lib/src')):
+              for fp in root.rglob('*'):
+                  if fp.is_file() and fp.suffix.lower() in ('.c','.cpp','.h','.hpp'):
+                      t=fp.read_text(errors='replace').lower()
+                      assert 'chainbuzz' not in t, fp
+          print('PASS decoded artwork cache + 130ms cursor debounce')
+          print('PASS no ChainBuzz identifier in Cardputer/linked audio source')
+          PY
+      - name: Install pinned Cardputer toolchain
+        run: |
+          python3 -m pip install --disable-pip-version-check platformio 'click==8.1.8'
+          pio pkg install -d cardputer -e m5stack-cardputer
+      - name: Native Standard build
+        run: pio run -d cardputer -e m5stack-cardputer
+      - name: Save Standard firmware
+        run: |
+          mkdir -p cardputer/artwork_fix4_release
+          cp cardputer/.pio/build/m5stack-cardputer/firmware.bin cardputer/artwork_fix4_release/CARDPUTER_R67_ARTWORK_FIX4_STANDARD.bin
+      - name: Native Classic build
+        run: pio run -d cardputer -e m5stack-cardputer-classic
+      - name: Save Classic + manifest; inspect firmware strings
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,json
+          d=Path('cardputer/artwork_fix4_release')
+          (d/'CARDPUTER_R67_ARTWORK_FIX4_CLASSIC.bin').write_bytes(
+              Path('cardputer/.pio/build/m5stack-cardputer-classic/firmware.bin').read_bytes())
+          manifest={}
+          for f in d.glob('*.bin'):
+              b=f.read_bytes()
+              assert b[:1]==b'\xe9' and 250000<len(b)<0x5F0000
+              assert b'chainbuzz' not in b.lower(),f
+              manifest[f.name]={'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()}
+          assert len(manifest)==2
+          (d/'RESULT.json').write_text(json.dumps({
+             'title':'Cardputer R67 Artwork FIX4, decoded thumbnail LRU4, 130ms deferred SD decode',
+             'flash':'NOT performed in CI',
+             'native_build':'PASS',
+             'board':'ESP32-S3 8MB',
+             'source_chainbuzz':'NOT FOUND by identifier and firmware string search',
+             'hardware_screen_latency':'NOT YET VERIFIED',
+             'images':manifest},indent=2)+'\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CARDPUTER-R67-ARTWORK-FIX4-ESP32S3-NATIVE-NOFLASH
+          path: cardputer/artwork_fix4_release/
+          retention-days: 14
