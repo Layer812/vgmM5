@@ -6,6 +6,11 @@ on:
       - 'cardputer/**'
       - 'lib/vgmM5lib/src/r31_vgm_bridge.c'
       - 'lib/vgmM5lib/src/ym2413_native.c'
+      - 'lib/vgmM5lib/src/ym2413_core.c'
+      - 'lib/vgmM5lib/src/ym2413_core.h'
+      - 'lib/vgmM5lib/src/fm_engine.c'
+      - 'lib/vgmM5lib/src/psg_engine.c'
+      - 'lib/vgmM5lib/src/ssg_engine.c'
       - 'lib/vgmM5lib/src/ym2413_eg.c'
       - 'lib/vgmM5lib/src/ym2413_eg.h'
       - '.github/workflows/cardputer-r67-ym2413-realtime-fix2.yml'
@@ -92,6 +97,28 @@ jobs:
           cp cardputer/.pio/build/m5stack-cardputer/firmware.bin cardputer/realtime_r67_fix2/CARDPUTER_R67_YM2413_RT_FIX2_STANDARD.bin
       - name: Compile R67 Classic (C140 only 8x; same YM2413 fix)
         run: pio run -d cardputer -e m5stack-cardputer-classic
+      - name: Reject software double dependencies in all owned Cardputer audio objects
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess,re
+          build=Path('cardputer/.pio/build/m5stack-cardputer-classic')
+          objects=sorted(p for p in build.rglob('*.o') if 'vgmM5lib' in str(p))
+          assert len(objects)>=10, f'Unable to audit linked vgmM5lib objects: {len(objects)}'
+          bins=list(Path.home().glob('.platformio/packages/toolchain-xtensa-esp32s3/bin/*-nm'))
+          assert bins, 'Missing toolchain nm'
+          nm=str(bins[0])
+          forbidden=re.compile(r'(^|[ _])(__[a-z0-9_]*df[0-9a-z_]*|pow|fmod|lrint|strtod)(?:$|@)',re.I)
+          problems=[]
+          for o in objects:
+              out=subprocess.check_output([nm,'-u',str(o)],text=True)
+              for symbol in out.splitlines():
+                  name=symbol.split()[-1] if symbol.split() else ''
+                  if forbidden.search(name) and not name.endswith(('powf','fmodf','lrintf')):
+                      problems.append((str(o),name))
+          assert not problems, f'Unexpected DOUBLE symbols from Cardputer audio sources: {problems}'
+          print('PASS OWNED AUDIO DOUBLE-FREE object references:',len(objects))
+          PY
       - name: Preserve R67 Classic, image hashes, regression notes
         run: |
           python3 - <<'PY'
@@ -113,7 +140,7 @@ jobs:
              'flash':'NEVER performed by CI', 'native_build':'PASS',
              'board':'ESP32-S3', 'partition':'existing R67 APP-only @0x10000',
              'perf':'needs physical listening verification',
-             'source':'Cardputer-only float FPU; YM2413 timebase and SMOOTH preserved',
+             'source':'Cardputer-only float/integer across YM2413 FM PSG AY; clocks unchanged',
              'images':images},indent=2)+'\n')
           PY
       - uses: actions/upload-artifact@v4
