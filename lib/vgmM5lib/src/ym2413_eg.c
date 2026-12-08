@@ -175,16 +175,13 @@ void opll_eg_step_native(opll_eg *e) {
 }
 #endif
 double opll_eg_tick_native(opll_eg *e) {
-    #if defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)
+#if defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)
     opll_eg_step_native(e);
-    #else
+#else
     e->amplitude_previous=e->amplitude_target;
-    /* All callers previously used clock=72, sample_rate=1.
-     * Accumulator starts at zero and stays zero after each full tick. */
-    #if !defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)
     advance_one_tick(e);
     e->amplitude_target=to_amplitude(e->attenuation);
-    #endif
+#endif
     return e->amplitude_target;
 }
 double opll_eg_smooth_view(const opll_eg *e,double fraction) {
