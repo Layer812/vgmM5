@@ -74,7 +74,7 @@ jobs:
           set -euxo pipefail
           mkdir -p /tmp/opll_fix5_ref cardputer/opll_rt_fix6_release
           for name in ym2413_native.c ym2413_native.h r31_vgm_bridge.c; do
-            git show "${GITHUB_SHA}^:lib/vgmM5lib/src/${name}" > "/tmp/opll_fix5_ref/${name}"
+            git show "80d9d1cadd9809848db4ba76bfa802795ca8dcd6:lib/vgmM5lib/src/${name}" > "/tmp/opll_fix5_ref/${name}"
           done
           for mode in FIX5 FIX6; do
             if [ "$mode" = FIX5 ]; then
