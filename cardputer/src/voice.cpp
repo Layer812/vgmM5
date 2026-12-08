@@ -477,6 +477,11 @@ void phase_file_selection() {
     cardputer_playback_help=false;
     delay(20);
     disptitle(STATLOAD, (char*)"LOADING");
+    // The short-lived browser highlight may have been accepted before the
+    // 140ms idle prefetch. Complete the single artwork decode here BEFORE
+    // audio generation starts, rather than decoding on the playing screen.
+    cardputer_artwork::warm((const char*)path,
+      is_mdx?cardputer_artwork::MDX:cardputer_artwork::VGM);
     const bool ok = is_mdx ? mdx_engine_play((const char*)path, true)
                            : vgm_engine_play((const char*)path, true);
     if (!ok) {
