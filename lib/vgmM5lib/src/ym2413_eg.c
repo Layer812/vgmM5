@@ -13,6 +13,32 @@ static unsigned eg_rate_high(unsigned base, unsigned rks);
 /* 128-value static attenuation lookup: no pow() in the 50kHz/native EG path.
  * The same 0.375 dB level steps are preserved exactly (apart from the
  * one-time initialization rounding inherent to double). */
+#if defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)
+/* Fixed amplitude ROM: exactly 128 dB steps, rounded to float at compile
+ * time. This avoids 124 libm pow() calls on the first played note, and uses
+ * hardware float in the ~900k EG slot steps per second on ESP32-S3. */
+static const opll_amp_t eg_amplitude_table[128] = {
+    1.00000000f, 0.957745235f, 0.917275935f, 0.878516656f, 0.841395142f, 0.805842188f, 0.771791516f, 0.739179647f,
+    0.707945784f, 0.678031702f, 0.649381632f, 0.621942163f, 0.595662144f, 0.570492580f, 0.546386550f, 0.523299115f,
+    0.501187234f, 0.480009685f, 0.459726989f, 0.440301333f, 0.421696503f, 0.403877817f, 0.386812055f, 0.370467402f,
+    0.354813389f, 0.339820833f, 0.325461783f, 0.311709472f, 0.298538262f, 0.285923598f, 0.273841963f, 0.262270836f,
+    0.251188643f, 0.240574726f, 0.230409298f, 0.220673407f, 0.211348904f, 0.202418406f, 0.193865264f, 0.185673532f,
+    0.177827941f, 0.170313863f, 0.163117291f, 0.156224808f, 0.149623566f, 0.143301257f, 0.137246096f, 0.131446795f,
+    0.125892541f, 0.120572981f, 0.115478198f, 0.110598694f, 0.105925373f, 0.101449521f, 0.0971627952f, 0.0930572041f,
+    0.0891250938f, 0.0853591339f, 0.0817523038f, 0.0782978794f, 0.0749894209f, 0.0718207606f, 0.0687859912f, 0.0658794553f,
+    0.0630957344f, 0.0604296390f, 0.0578761988f, 0.0554306537f, 0.0530884444f, 0.0508452047f, 0.0486967525f, 0.0466390827f,
+    0.0446683592f, 0.0427809082f, 0.0409732110f, 0.0392418976f, 0.0375837404f, 0.0359956483f, 0.0344746607f, 0.0330179420f,
+    0.0316227766f, 0.0302865636f, 0.0290068120f, 0.0277811360f, 0.0266072506f, 0.0254829675f, 0.0244061907f, 0.0233749128f,
+    0.0223872114f, 0.0214412450f, 0.0205352503f, 0.0196675381f, 0.0188364909f, 0.0180405594f, 0.0172782598f, 0.0165481710f,
+    0.0158489319f, 0.0151792390f, 0.0145378439f, 0.0139235507f, 0.0133352143f, 0.0127717380f, 0.0122320712f, 0.0117152079f,
+    0.0112201845f, 0.0107460783f, 0.0102920053f, 0.00985711901f, 0.00944060876f, 0.00904169806f, 0.00865964323f, 0.00829373204f,
+    0.00794328235f, 0.00760764082f, 0.00728618175f, 0.00697830585f, 0.00668343918f, 0.00640103202f, 0.00613055792f, 0.00587151264f,
+    0.00562341325f, 0.00538579725f, 0.00515822165f, 0.00494026221f, 0.0f, 0.0f, 0.0f, 0.0f
+};
+static inline opll_amp_t to_amplitude(uint8_t a) {
+    return eg_amplitude_table[a & 127u];
+}
+#else
 static double eg_amplitude_table[128];
 static int eg_amplitude_ready;
 static double to_amplitude(uint8_t a) {
@@ -24,6 +50,7 @@ static double to_amplitude(uint8_t a) {
     }
     return eg_amplitude_table[a&127u];
 }
+#endif
 void opll_eg_init(opll_eg *e, uint8_t ar, uint8_t dr, uint8_t sl, uint8_t rr, uint8_t sustained, uint8_t sus, uint8_t rks) {
     memset(e,0,sizeof(*e));
     e->phase=OPLL_EG_OFF; e->attenuation=127;
@@ -140,12 +167,24 @@ double opll_eg_tick(opll_eg *e, uint32_t clock, uint32_t sample_rate) {
     e->amplitude_target=to_amplitude(e->attenuation);
     return e->amplitude_target;
 }
+#if defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)
+void opll_eg_step_native(opll_eg *e) {
+    e->amplitude_previous=e->amplitude_target;
+    advance_one_tick(e);
+    e->amplitude_target=to_amplitude(e->attenuation);
+}
+#endif
 double opll_eg_tick_native(opll_eg *e) {
+    #if defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)
+    opll_eg_step_native(e);
+    #else
     e->amplitude_previous=e->amplitude_target;
     /* All callers previously used clock=72, sample_rate=1.
      * Accumulator starts at zero and stays zero after each full tick. */
+    #if !defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)
     advance_one_tick(e);
     e->amplitude_target=to_amplitude(e->attenuation);
+    #endif
     return e->amplitude_target;
 }
 double opll_eg_smooth_view(const opll_eg *e,double fraction) {
