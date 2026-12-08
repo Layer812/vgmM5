@@ -1445,7 +1445,7 @@ void audio_play_task(void *args) {
         if (isPlaying && g_vgmm5lib_opll_active &&
             (uint32_t)(now_ms - last_opll_report_ms) >= 5000u) {
             last_opll_report_ms = now_ms;
-            Serial.printf("[CARDPUTER OPLL FIX6] peak_block_us=%lu budget_us=%lu ring_empty_edges=%lu queued=%d\\n",
+            Serial.printf("[CARDPUTER OPLL FIX6] peak_block_us=%lu budget_us=%lu ring_empty_edges=%lu queued=%d\n",
               (unsigned long)cardputer_opll_peak_gen_us.exchange(0),
               (unsigned long)(1000000ULL * BUFF_SIZE / actual_sample_rate),
               (unsigned long)cardputer_opll_ring_empty_edges.exchange(0),
