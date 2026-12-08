@@ -157,7 +157,7 @@ static void advance_one_tick(opll_eg *e) {
          * attenuator reaches 127. No hardware OFF transition occurs here. */
     }
 }
-double opll_eg_tick(opll_eg *e, uint32_t clock, uint32_t sample_rate) {
+opll_amp_t opll_eg_tick(opll_eg *e, uint32_t clock, uint32_t sample_rate) {
     if(!sample_rate)return 0;
     e->amplitude_previous=e->amplitude_target;
     /* Each EG subcycle is nominally clock/72, not one tick per 32 host samples. */
@@ -174,7 +174,7 @@ void opll_eg_step_native(opll_eg *e) {
     e->amplitude_target=to_amplitude(e->attenuation);
 }
 #endif
-double opll_eg_tick_native(opll_eg *e) {
+opll_amp_t opll_eg_tick_native(opll_eg *e) {
 #if defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)
     opll_eg_step_native(e);
 #else
@@ -184,8 +184,8 @@ double opll_eg_tick_native(opll_eg *e) {
 #endif
     return e->amplitude_target;
 }
-double opll_eg_smooth_view(const opll_eg *e,double fraction) {
-    if (fraction < 0) fraction = 0;
-    if (fraction > 1) fraction = 1;
+opll_amp_t opll_eg_smooth_view(const opll_eg *e,opll_amp_t fraction) {
+    if (fraction < (opll_amp_t)0) fraction = (opll_amp_t)0;
+    if (fraction > (opll_amp_t)1) fraction = (opll_amp_t)1;
     return e->amplitude_previous+(e->amplitude_target-e->amplitude_previous)*fraction;
 }
