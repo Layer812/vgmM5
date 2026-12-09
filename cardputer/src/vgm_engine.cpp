@@ -1327,6 +1327,9 @@ void IRAM_ATTR processAudioBlock() {
         mix_l = cores3_r67_saturate_i32(dc_state_l / 16384);
         mix_r = cores3_r67_saturate_i32(dc_state_r / 16384);
 
+#if !defined(IS_CARDPUTER)
+// FIX7: this EQ is Atom-only; the virtual board query must not run
+// 44,100 times/sec in Cardputer's YM2413+AY realtime PCM loop.
 if (M5.getBoard() == m5::board_t::board_M5AtomS3 || M5.getBoard() == m5::board_t::board_M5AtomVoiceS3R || M5.getBoard() == m5::board_t::board_M5AtomS3R) {
         // ☁E小型スピーカー用 EQ補正 (高音マイルド化 ＋ 低音ブースト)
         
@@ -1344,6 +1347,7 @@ if (M5.getBoard() == m5::board_t::board_M5AtomS3 || M5.getBoard() == m5::board_t
         mix_l += (eq_bass_l * 2);
         mix_r += (eq_bass_r * 2);
 }
+#endif
 
         // Same 26k-knee / soft-peak arithmetic as the CoreS3 output.
         mix_l = cores3_r67_true_peak_limiter(cores3_r67_saturate_i32(mix_l));
