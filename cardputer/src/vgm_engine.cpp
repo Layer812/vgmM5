@@ -1061,7 +1061,13 @@ bool vgm_engine_play(const char* filepath, bool use_sd) {
 void vgm_engine_stop() {
     isPlaying = false;
     isPaused = false;
-    g_vgmm5lib_opll_active = false; 
+    g_vgmm5lib_opll_active = false;
+#if defined(IS_CARDPUTER)
+    // FIX7: the M5Unified channel has two queued playRaw slots. Clear any
+    // pending PCM from the previous VGM before its 16 ring slots are reused.
+    // MDX owns the same speaker while it is playing: do not cut its audio.
+    if (!mdx_engine_is_playing()) M5.Speaker.stop((uint8_t)0);
+#endif
     delay(50); 
     pcm_engine_free(&g_pcm_engine); 
     if (vgm_mmap_handle) {
@@ -1429,7 +1435,6 @@ static bool g_es8388_detected = false;
 void audio_play_task(void *args) {
 #if defined(IS_CARDPUTER)
     bool last_empty = false;
-    uint32_t last_opll_report_ms = 0;
 #endif
     while (true) {
         bool any_playing = (isPlaying && !isPaused) || mdx_engine_is_playing();
@@ -1441,16 +1446,9 @@ void audio_play_task(void *args) {
             xSemaphoreGive(xSemaphore); // wake producer if it is waiting
         }
         last_empty = empty_now;
-        const uint32_t now_ms = millis();
-        if (isPlaying && g_vgmm5lib_opll_active &&
-            (uint32_t)(now_ms - last_opll_report_ms) >= 5000u) {
-            last_opll_report_ms = now_ms;
-            Serial.printf("[CARDPUTER OPLL FIX6] peak_block_us=%lu budget_us=%lu ring_empty_edges=%lu queued=%d\n",
-              (unsigned long)cardputer_opll_peak_gen_us.exchange(0),
-              (unsigned long)(1000000ULL * BUFF_SIZE / actual_sample_rate),
-              (unsigned long)cardputer_opll_ring_empty_edges.exchange(0),
-              (int)wav_count.load());
-        }
+        // FIX7: never call Serial.printf inside the realtime speaker feeder.
+        // The previous 5-second telemetry could block the Core0 feeder while
+        // its tiny M5Unified two-slot queue ran dry. Counters remain live.
 #endif
         if (prebuffering && wav_count >= (WAV_BUFF_COUNT - 4)) {
             prebuffering = false;
@@ -1497,9 +1495,9 @@ void audio_play_task(void *args) {
                     xSemaphoreGive(xSemaphore);
                 }
 #if defined(IS_CARDPUTER)
-                // playRaw itself applies backpressure when its queue is
-                // full. Do not add another fixed 8ms pacing delay.
-                vTaskDelay(1);
+                // FIX7: playRaw already blocks when both M5Unified queue slots
+                // are occupied. Do not add a 1-tick hole after each PCM block:
+                // queue the next block immediately, preserving sample order.
 #else
                 vTaskDelay(pdMS_TO_TICKS(8));
 #endif
@@ -1671,8 +1669,15 @@ skip_es8388_init:
     
     // タスク起動
     xSemaphore = xSemaphoreCreateBinary();
+#if defined(IS_CARDPUTER)
+    // FIX7: protect PCM production and feeder from UI / storage task bursts.
+    // M5Unified speaker DMA task keeps its independently higher priority.
+    xTaskCreatePinnedToCore(audio_generate_task, "AudioGenTask", 8192, NULL, 8, &playTaskHandle, 1);
+    xTaskCreatePinnedToCore(audio_play_task, "AudioPlayTask", 4096, NULL, 9, NULL, 0);
+#else
     xTaskCreatePinnedToCore(audio_generate_task, "AudioGenTask", 8192, NULL, 5, &playTaskHandle, 1);
     xTaskCreatePinnedToCore(audio_play_task, "AudioPlayTask", 4096, NULL, 4, NULL, 0);
+#endif
 
     isPlaying = false;
 }
