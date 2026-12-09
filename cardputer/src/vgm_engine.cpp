@@ -1062,13 +1062,13 @@ void vgm_engine_stop() {
     isPlaying = false;
     isPaused = false;
     g_vgmm5lib_opll_active = false;
+    delay(50); // Let any in-flight M5Unified playRaw enqueue on Core0 finish.
 #if defined(IS_CARDPUTER)
-    // FIX7: the M5Unified channel has two queued playRaw slots. Clear any
-    // pending PCM from the previous VGM before its 16 ring slots are reused.
-    // MDX owns the same speaker while it is playing: do not cut its audio.
+    // FIX7: after the old feeder has quiesced, flush its 2-slot queue.
+    // Flushing before delay(50) could let a blocked old playRaw requeue stale PCM.
+    // MDX owns the same speaker while it is playing: never cut its audio.
     if (!mdx_engine_is_playing()) M5.Speaker.stop((uint8_t)0);
-#endif
-    delay(50); 
+#endif 
     pcm_engine_free(&g_pcm_engine); 
     if (vgm_mmap_handle) {
         spi_flash_munmap(vgm_mmap_handle);
