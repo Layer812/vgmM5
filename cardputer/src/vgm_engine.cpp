@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <Wire.h>
+#include <math.h>
 
 #include <FFat.h>
 #include <SD.h>
@@ -846,6 +847,26 @@ bool vgm_engine_play(const char* filepath, bool use_sd) {
     // ========================================================
     global_chip_count = (active_chip_count > 0) ? active_chip_count : 1;
     Serial.printf("[VGM] Mixer: chip_count=%d\n", global_chip_count);
+#if defined(IS_CARDPUTER)
+    // FIX7 WAV parity: the verified 65.20-second host reference used
+    // Cardputer's original 54,000-level AY table, whereas the R67 shared
+    // vgmM5lib SSG engine initializes that table with 12,000. This is an
+    // audible difference even if the speaker queue never underruns.
+    // Match the user's approved waveform ONLY for the exact YM2413+AY
+    // two-chip configuration. Do not alter AY-only / OPNA / other tracks
+    // or other M5 products.
+    if (active_chip_count == 2 &&
+        ((active_chips[0] == &vgmm5lib_opll_wrapper &&
+          active_chips[1] == &ssg_wrapper) ||
+         (active_chips[0] == &ssg_wrapper &&
+          active_chips[1] == &vgmm5lib_opll_wrapper))) {
+        g_ssg_engine.vol_table[0] = 0;
+        for (int i = 1; i < 16; ++i) {
+            g_ssg_engine.vol_table[i] = (int32_t)(
+                54000.0 * pow(10.0, (i - 15) * 3.0 / 20.0));
+        }
+    }
+#endif
 
 #if defined(IS_CARDPUTER)
     // FIX6: YM2413 starts on the file's own first VGM timestamp.
