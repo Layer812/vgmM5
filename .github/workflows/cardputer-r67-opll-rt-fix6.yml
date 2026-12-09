@@ -12,6 +12,33 @@ on:
 permissions:
   contents: read
 jobs:
+  host-renderer-source-export:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bundle exact FIX6 host renderer sources
+        run: |
+          mkdir -p cardputer/opll_host_source
+          tar -czf cardputer/opll_host_source/R31_FIX6_YM2413_HOST_SOURCES.tar.gz \
+            lib/vgmM5lib/src/ym2413_native.c \
+            lib/vgmM5lib/src/ym2413_native.h \
+            lib/vgmM5lib/src/ym2413_tables.h \
+            lib/vgmM5lib/src/ym2413_core.c \
+            lib/vgmM5lib/src/ym2413_core.h \
+            lib/vgmM5lib/src/ym2413_eg.c \
+            lib/vgmM5lib/src/ym2413_eg.h \
+            lib/vgmM5lib/src/r31_vgm_bridge.c \
+            lib/vgmM5lib/src/r31_vgm_bridge.h \
+            cardputer/src/ssg_engine.c \
+            cardputer/src/ssg_engine.h \
+            cardputer/src/cardputer_audio_balance.hpp \
+            cardputer/tools/r67_opll_rt_host.c
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CARDPUTER-R67-FIX6-HOST-RENDER-SOURCE
+          path: cardputer/opll_host_source/R31_FIX6_YM2413_HOST_SOURCES.tar.gz
+          retention-days: 14
   cardputer-r67-opll-rt-fix6:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
