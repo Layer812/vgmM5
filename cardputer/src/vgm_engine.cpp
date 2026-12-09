@@ -197,10 +197,6 @@ class SccChip final : public ISoundChip { public: SccChip() : ISoundChip(wrap_sc
 // Same independent R31 YM2413 bridge as CoreS3 production.
 static r31_vgm_bridge g_vgmm5lib_opll{};
 static bool g_vgmm5lib_opll_active = false;
-#if defined(IS_CARDPUTER)
-// True only when the VGM's final physical-chip list is YM2413 + AY alone.
-static bool cardputer_ym2413_ay_wav_parity = false;
-#endif
 void IRAM_ATTR wrap_vgmm5lib_opll_tick(ISoundChip*, int32_t* l, int32_t* r) {
     if (g_vgmm5lib_opll_active)
         r31_vgm_bridge_mix(&g_vgmm5lib_opll, l, r);
@@ -859,13 +855,11 @@ bool vgm_engine_play(const char* filepath, bool use_sd) {
     // Match the user's approved waveform ONLY for the exact YM2413+AY
     // two-chip configuration. Do not alter AY-only / OPNA / other tracks
     // or other M5 products.
-    cardputer_ym2413_ay_wav_parity =
-        (active_chip_count == 2 &&
-         ((active_chips[0] == &vgmm5lib_opll_wrapper &&
-           active_chips[1] == &ssg_wrapper) ||
-          (active_chips[0] == &ssg_wrapper &&
-           active_chips[1] == &vgmm5lib_opll_wrapper)));
-    if (cardputer_ym2413_ay_wav_parity) {
+    if (active_chip_count == 2 &&
+        ((active_chips[0] == &vgmm5lib_opll_wrapper &&
+          active_chips[1] == &ssg_wrapper) ||
+         (active_chips[0] == &ssg_wrapper &&
+          active_chips[1] == &vgmm5lib_opll_wrapper))) {
         g_ssg_engine.vol_table[0] = 0;
         for (int i = 1; i < 16; ++i) {
             g_ssg_engine.vol_table[i] = (int32_t)(
@@ -1089,9 +1083,6 @@ void vgm_engine_stop() {
     isPlaying = false;
     isPaused = false;
     g_vgmm5lib_opll_active = false;
-#if defined(IS_CARDPUTER)
-    cardputer_ym2413_ay_wav_parity = false;
-#endif
     delay(50); // Let any in-flight M5Unified playRaw enqueue on Core0 finish.
 #if defined(IS_CARDPUTER)
     // FIX7: after the old feeder has quiesced, flush its 2-slot queue.
@@ -1163,14 +1154,6 @@ void processVGM() {
             case 0xA0: {
                 uint8_t reg = readByte(); uint8_t val = readByte();
                 ssg_engine_write(&g_ssg_engine, reg, val);
-#if defined(IS_CARDPUTER)
-                // The approved WAV used the old Cardputer AY register-6
-                // prescaler (raw noise period * 2). Linked vgmM5lib R67
-                // normally leaves it raw; do not change shared code or
-                // other chips, only the approved YM2413+AY pair.
-                if (cardputer_ym2413_ay_wav_parity && reg == 6u)
-                    g_ssg_engine.noise_period = (val & 0x1fu) * 2u;
-#endif
                 break;
             }
             case 0x56: case 0x57: 
