@@ -80,6 +80,13 @@ uint8_t chip_type = 0;
 // misidentified YM2413+AY as YM2151 and slept every four audio blocks.
 // Keep the FM engine selector separate from the generation pacing policy.
 static bool audio_legacy_fm_pacing = false;
+#if defined(IS_CARDPUTER)
+// Production-safe audio telemetry: ring-empty edges are underrun risks,
+// not proof that I2S actually emitted silence.
+static std::atomic<uint32_t> cardputer_opll_peak_gen_us(0);
+static std::atomic<uint32_t> cardputer_opll_ring_empty_edges(0);
+#endif
+
 bool prebuffering = false;
 int currentSong = 0;
 
@@ -840,10 +847,21 @@ bool vgm_engine_play(const char* filepath, bool use_sd) {
     global_chip_count = (active_chip_count > 0) ? active_chip_count : 1;
     Serial.printf("[VGM] Mixer: chip_count=%d\n", global_chip_count);
 
-    waitSamples = 8820; vgm_time_acc = 0; ym2612_pcm_offset = 0;
+#if defined(IS_CARDPUTER)
+    // FIX6: YM2413 starts on the file's own first VGM timestamp.
+    // Do not insert an artificial 200ms of silent samples ahead of the track.
+    waitSamples = (vgm_ym2413_clock != 0) ? 0u : 8820u;
+#else
+    waitSamples = 8820;
+#endif
+    vgm_time_acc = 0; ym2612_pcm_offset = 0;
     sn76489_writes = 0;
     vgm_loop_count = 0;
     rd = 0; wd = 0; wav_count = 0;
+#if defined(IS_CARDPUTER)
+    cardputer_opll_peak_gen_us = 0;
+    cardputer_opll_ring_empty_edges = 0;
+#endif
     
     // ==========================================
     // Pre-scan for 0x67 PCM blocks
@@ -1028,8 +1046,11 @@ bool vgm_engine_play(const char* filepath, bool use_sd) {
     }
     vgm_cmd_debug_count = 0; // ★この1行を追加！曲の開始時に必ずログカウンタをリセットする
 
-    // アンプの起動遅延（ミュート解除）を待つため、300ミリ秒間無音を流してアンプを完全に起こす
+    // FIX6 Cardputer: M5.Speaker is already initialized during startup.
+    // No unconditional 300ms stall on every new YM2413 track.
+#if !defined(IS_CARDPUTER)
     vTaskDelay(pdMS_TO_TICKS(300));
+#endif
 
     prebuffering = true;
     isPlaying = true;
@@ -1333,6 +1354,15 @@ if (M5.getBoard() == m5::board_t::board_M5AtomS3 || M5.getBoard() == m5::board_t
     wav_count++;
     
     uint32_t t_end = esp_timer_get_time();
+#if defined(IS_CARDPUTER)
+    if (g_vgmm5lib_opll_active) {
+        const uint32_t elapsed_us = t_end - t_start;
+        uint32_t old_peak = cardputer_opll_peak_gen_us.load(std::memory_order_relaxed);
+        while (elapsed_us > old_peak &&
+               !cardputer_opll_peak_gen_us.compare_exchange_weak(
+                   old_peak, elapsed_us, std::memory_order_relaxed)) {}
+    }
+#endif
     if (profile_start_time == 0) profile_start_time = t_end;
     profile_total_time += (t_end - t_start);
     profile_blocks++;
@@ -1397,8 +1427,31 @@ static bool g_es8388_detected = false;
 // Core 0：I2S（DMA）転送 ＆ 減衰検知時のセマフォ発行
 // ────────────────────────────────────────────────────────────────────────
 void audio_play_task(void *args) {
+#if defined(IS_CARDPUTER)
+    bool last_empty = false;
+    uint32_t last_opll_report_ms = 0;
+#endif
     while (true) {
         bool any_playing = (isPlaying && !isPaused) || mdx_engine_is_playing();
+#if defined(IS_CARDPUTER)
+        const bool empty_now = isPlaying && !isPaused && g_vgmm5lib_opll_active &&
+                               !prebuffering && wav_count.load() == 0;
+        if (empty_now && !last_empty) {
+            cardputer_opll_ring_empty_edges.fetch_add(1, std::memory_order_relaxed);
+            xSemaphoreGive(xSemaphore); // wake producer if it is waiting
+        }
+        last_empty = empty_now;
+        const uint32_t now_ms = millis();
+        if (isPlaying && g_vgmm5lib_opll_active &&
+            (uint32_t)(now_ms - last_opll_report_ms) >= 5000u) {
+            last_opll_report_ms = now_ms;
+            Serial.printf("[CARDPUTER OPLL FIX6] peak_block_us=%lu budget_us=%lu ring_empty_edges=%lu queued=%d\n",
+              (unsigned long)cardputer_opll_peak_gen_us.exchange(0),
+              (unsigned long)(1000000ULL * BUFF_SIZE / actual_sample_rate),
+              (unsigned long)cardputer_opll_ring_empty_edges.exchange(0),
+              (int)wav_count.load());
+        }
+#endif
         if (prebuffering && wav_count >= (WAV_BUFF_COUNT - 4)) {
             prebuffering = false;
         }

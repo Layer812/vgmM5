@@ -28,5 +28,7 @@ typedef struct {
 } r31_opll_native;
 void r31_opll_native_init(r31_opll_native *p);
 void r31_opll_native_refresh_patches(const ym2413_core *s, r31_opll_native *p);
+/* Cardputer fast bridge consumes the exact unscaled native PCM. */
+int32_t r31_opll_native_tick_raw(const ym2413_core *s,r31_opll_native *p);
 float r31_opll_native_tick(const ym2413_core *s,r31_opll_native *p);
 #endif
