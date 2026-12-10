@@ -416,18 +416,18 @@ static bool browser_make_path(char* out, size_t cap, const char* item) {
   return written >= 0 && (size_t)written < cap;
 }
 
-static void browser_draw_info(int selection,bool load_artwork) {
+static bool browser_draw_info(int selection,bool load_artwork) {
   auto& lcd=M5Cardputer.Display;
   lcd.fillRect(144,27,96,108,BLACK);
   lcd.drawFastVLine(143,27,108,0x2C68);
-  if(selection<0||selection>=filenum||!filelist)return;
+  if(selection<0||selection>=filenum||!filelist)return true;
   const struct fl& entry=filelist[selection];
   const bool dir=entry.type==TYPE_SDIR||entry.type==TYPE_UDIR;
   const char* stored=(const char*)entry.filename;
   const char* slash=strrchr(stored,'/');
   const char* name=slash&&slash[1]?slash+1:stored;
   char path[PATHMAX+16]={};
-  if(!browser_make_path(path,sizeof(path),stored))return;
+  if(!browser_make_path(path,sizeof(path),stored))return true;
   const cardputer_artwork::Kind kind =
       entry.type==TYPE_UDIR ? cardputer_artwork::PARENT :
       entry.type==TYPE_SDIR ? cardputer_artwork::FOLDER :
@@ -436,9 +436,10 @@ static void browser_draw_info(int selection,bool load_artwork) {
   // after the cursor settles; decoded RGB565 thumbnails stay cached in RAM.
   if(!load_artwork) {
     cardputer_artwork::draw_placeholder(path,kind,161,31,62);
-    return;
+    return true;
   }
-  cardputer_artwork::draw(path,kind,161,31,62);
+  if(!cardputer_artwork::draw_async(path,kind,161,31,62))
+    return false; // render pending in Core0 worker: never block keys
 
   const char* format=dir?"DIR":entry.type==TYPE_MDX?"MDX":"VGM";
   String ext=String(strrchr(name,'.')?strrchr(name,'.'):"");
@@ -471,6 +472,7 @@ static void browser_draw_info(int selection,bool load_artwork) {
   lcd.setTextColor(WHITE);
   while(chips.length()>0&&lcd.textWidth(chips)>87)chips.remove(chips.length()-1);
   lcd.drawString(chips,148,117);
+  return true;
 }
 
 void dispfiles(int offset, int chosen, bool start) {
@@ -545,6 +547,7 @@ int selectfile() {
         sel=next;
         disp=(sel/DISPMAX)*DISPMAX;
         dispfiles(disp,sel,true);
+        cardputer_artwork::cancel_async();
         browser_async_cancel();
         return sel;
       }
@@ -575,8 +578,7 @@ int selectfile() {
     if(!M5Cardputer.Keyboard.isChange()) {
       if(!browser_help_visible && !artwork_loaded && filenum>0 &&
           (uint32_t)(millis()-artwork_idle_since)>=130u) {
-        browser_draw_info(sel,true);
-        artwork_loaded=true;
+        artwork_loaded=browser_draw_info(sel,true);
       }
       continue;
     }
@@ -604,6 +606,7 @@ int selectfile() {
       if(M5Cardputer.Keyboard.isKeyPressed('b')||
          M5Cardputer.Keyboard.isKeyPressed(0x60)||
          M5Cardputer.Keyboard.isKeyPressed('\b')) {
+        cardputer_artwork::cancel_async();
         browser_async_cancel();
         if(dirnum>0) {
           --dirnum;snprintf((char*)cdir,PATHMAX,"%s",(char*)dirs[dirnum]);
@@ -625,6 +628,7 @@ int selectfile() {
       sel=sel+DISPMAX<filenum?sel+DISPMAX:filenum-1; moved=true;
     }
     if(moved) {
+      cardputer_artwork::cancel_async();
       artwork_loaded=false;
       artwork_idle_since=millis();
       disp=(sel/DISPMAX)*DISPMAX;
@@ -632,12 +636,16 @@ int selectfile() {
       continue;
     }
     if(M5Cardputer.Keyboard.isKeyPressed(' ')||state.enter) {
+      cardputer_artwork::cancel_async();
+      browser_async_cancel();
       playall=false;
       dispfiles(disp,sel,true);
       return sel;
     }
     if(M5Cardputer.Keyboard.isKeyPressed('a')&&
        (filelist[sel].type==TYPE_VGM||filelist[sel].type==TYPE_MDX)) {
+      cardputer_artwork::cancel_async();
+      browser_async_cancel();
       playall=true;
       loopflag=false;
       dispfiles(disp,sel,true);
@@ -645,7 +653,11 @@ int selectfile() {
     }
     if(M5Cardputer.Keyboard.isKeyPressed('b')||
        M5Cardputer.Keyboard.isKeyPressed(0x60)||
-       M5Cardputer.Keyboard.isKeyPressed('\b'))return -1;
+       M5Cardputer.Keyboard.isKeyPressed('\b')) {
+      cardputer_artwork::cancel_async();
+      browser_async_cancel();
+      return -1;
+    }
     if(M5Cardputer.Keyboard.isKeyPressed('=')) {
       int value=(int)M5.Speaker.getVolume()+20;
       M5.Speaker.setVolume(value>255?255:value);
