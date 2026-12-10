@@ -246,7 +246,7 @@ static void cores3_show_splash() {
     int pos_y = 40;
     
     // logo.png を2倍サイズで描画
-    M5.Display.drawPng(_binary_logo_png_start, logo_size, pos_x, pos_y, 0, 0, 0, 0, 2.0, 2.0);
+    M5.Display.drawPng(_binary_logo_png_start, logo_size, pos_x, pos_y, 0, 0, 0, 0, 2.0f, 2.0f);
     
     // 下部にバージョン表示
     M5.Display.setTextSize(2);
@@ -819,7 +819,7 @@ static void cores3_draw_playback() {
             if (buf) {
                 thumbFile.read(buf, fsize);
                 if (lthumb.endsWith(".jpg")) cores3_canvas.drawJpg(buf, fsize, 8, 26, 160, 160, 0, 0, JPEG_DIV_2);
-                else if (lthumb.endsWith(".png")) cores3_canvas.drawPng(buf, fsize, 8, 26, 160, 160, 0, 0, 0.5, 0.5);
+                else if (lthumb.endsWith(".png")) cores3_canvas.drawPng(buf, fsize, 8, 26, 160, 160, 0, 0, 0.5f, 0.5f);
                 else if (lthumb.endsWith(".bmp")) cores3_canvas.drawBmp(buf, fsize, 8, 26, 160, 160);
                 free(buf);
                 has_thumb = true;
