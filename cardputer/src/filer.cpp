@@ -538,22 +538,9 @@ int selectfile() {
     lcd.drawString("B: RESCAN",7,107);
   }
 
-  // Folder-local auto-play skips directories and wraps to the first track.
-  if(playall&&filenum>0) {
-    int next=sel;
-    for(int attempt=0;attempt<filenum;++attempt) {
-      next=(next+1)%filenum;
-      if(filelist[next].type==TYPE_VGM||filelist[next].type==TYPE_MDX) {
-        sel=next;
-        disp=(sel/DISPMAX)*DISPMAX;
-        dispfiles(disp,sel,true);
-        cardputer_artwork::cancel_async();
-        browser_async_cancel();
-        return sel;
-      }
-    }
-    playall=false;
-  }
+  // Folder auto-play must wait until the background SD scan has completed.
+  // Otherwise a folder containing only the immediately-known parent entry
+  // appears empty and silently clears playall before the songs arrive.
 
   while(1) {
     delay(10); // Keyboard polling must yield to the sound and DMA tasks.
@@ -573,6 +560,24 @@ int selectfile() {
         lcd.drawString("NO MUSIC FILES",7,45);
         lcd.setTextColor(WHITE);lcd.drawString("B: RESCAN",7,78);
       }
+    }
+    if(playall && !browser_async_busy()) {
+      bool found=false;
+      if(filenum>0) {
+        int next=sel;
+        for(int attempt=0;attempt<filenum;++attempt) {
+          next=(next+1)%filenum;
+          if(filelist[next].type==TYPE_VGM||filelist[next].type==TYPE_MDX) {
+            sel=next;
+            disp=(sel/DISPMAX)*DISPMAX;
+            dispfiles(disp,sel,true);
+            cardputer_artwork::cancel_async();
+            browser_async_cancel();
+            return sel;
+          }
+        }
+      }
+      if(!found)playall=false;
     }
     M5Cardputer.update();
     if(!M5Cardputer.Keyboard.isChange()) {
