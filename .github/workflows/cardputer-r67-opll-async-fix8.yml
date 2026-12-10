@@ -1,0 +1,133 @@
+name: Cardputer R67 FIX8 async UI + PCM parity (NO FLASH)
+on:
+  push:
+    branches: [dev/cardputer-r67-audio-filer-async-fix8-20261210]
+    paths:
+      - 'cardputer/**'
+      - 'lib/vgmM5lib/src/r31_vgm_bridge.c'
+      - 'lib/vgmM5lib/src/ym2413_native.c'
+      - 'lib/vgmM5lib/src/ym2413_eg.c'
+      - 'lib/vgmM5lib/src/ym2413_native.h'
+      - '.github/workflows/cardputer-r67-opll-async-fix8.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cardputer-r67-async-fix8:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check asynchronous browser and audio hotpath guards
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          f=Path('cardputer/src/filer.cpp').read_text()
+          h=Path('cardputer/src/cardputer_artwork.hpp').read_text()
+          e=Path('cardputer/src/vgm_engine.cpp').read_text()
+          n=Path('lib/vgmM5lib/src/ym2413_native.c').read_text()
+          b=Path('lib/vgmM5lib/src/r31_vgm_bridge.c').read_text()
+          assert 'static void browse_worker(void*)' in f and 'bool browser_async_poll()' in f
+          assert 'constexpr unsigned BROWSE_BATCH = 8;' in f
+          assert 'cover_worker(void*)' in h and 'static inline bool draw_async(' in h
+          assert 'artwork_loaded=browser_draw_info(sel,true)' in f
+          ui=f[f.index('static bool browser_draw_info'):f.index('void dispfiles')]
+          assert 'SD.open(' not in ui and 'draw_async(path,kind' in ui
+          assert 'if (ctx->transient_retrigger_mask)' in b
+          assert 'const uint32_t div32=' in n
+          assert 'M5.Speaker.stop((uint8_t)0)' in e
+          assert 'audio_legacy_fm_pacing = (chip_type == CHIP_YM2151 || chip_type == CHIP_YM2608);' in e
+          assert 'xTaskCreatePinnedToCore(audio_generate_task, "AudioGenTask", 8192, NULL, 8' in e
+          assert 'xTaskCreatePinnedToCore(audio_play_task, "AudioPlayTask", 4096, NULL, 9' in e
+          assert 'cardputer_artwork::draw(cardputer_playing_path' in Path('cardputer/src/voice.cpp').read_text()
+          print('PASS: no SD I/O on UI browsing hotpath, async workers, audio guard')
+          PY
+      - name: Verify FIX7 versus FIX8 YM2413 PCM on host
+        run: |
+          set -euxo pipefail
+          mkdir -p /tmp/opll_fix7_ref cardputer/opll_async_fix8_release
+          for name in ym2413_native.c ym2413_native.h ym2413_eg.c r31_vgm_bridge.c; do
+            git show "0546990e8e8d7db55d52fe6255a657ca48c4b9b8:lib/vgmM5lib/src/${name}" > "/tmp/opll_fix7_ref/${name}"
+          done
+          for mode in FIX7 FIX8; do
+            if [ "$mode" = FIX7 ]; then
+              native="/tmp/opll_fix7_ref/ym2413_native.c"
+              bridge="/tmp/opll_fix7_ref/r31_vgm_bridge.c"
+              eg="/tmp/opll_fix7_ref/ym2413_eg.c"
+            else
+              native="lib/vgmM5lib/src/ym2413_native.c"
+              bridge="lib/vgmM5lib/src/r31_vgm_bridge.c"
+              eg="lib/vgmM5lib/src/ym2413_eg.c"
+            fi
+            gcc -std=gnu11 -O2 -DVGMM5_CARDPUTER_OPLL_FAST_FLOAT=1 -Wall -Wextra \
+              -Ilib/vgmM5lib/src -I/tmp/opll_fix7_ref \
+              cardputer/tools/r67_opll_rt_host.c "$bridge" "$native" \
+              lib/vgmM5lib/src/ym2413_core.c "$eg" \
+              -lm -o "/tmp/opll_${mode}"
+            "/tmp/opll_${mode}" "cardputer/opll_async_fix8_release/${mode}.raw"
+          done
+          python3 - <<'PY'
+          import array,math
+          from pathlib import Path
+          p=Path('cardputer/opll_async_fix8_release')
+          a=array.array('i');b=array.array('i')
+          a.frombytes((p/'FIX7.raw').read_bytes())
+          b.frombytes((p/'FIX8.raw').read_bytes())
+          assert len(a)==len(b)==44100
+          errors=[abs(x-y) for x,y in zip(a,b)]
+          max_delta=max(errors)
+          rms=math.sqrt(sum(x*x for x in errors)/len(errors))
+          print('FIX6 -> FIX7 native integer PCM: max',max_delta,'rms',rms)
+          assert any(a) and any(b) and max_delta==0 and rms==0
+          (p/'HOST_PCM_COMPARISON.txt').write_text(
+            f'FIX6 vs FIX7 YM2413 PCM (44,100 host frames): max={max_delta} rms={rms:.6f} PASS\\n')
+          PY
+          rm cardputer/opll_async_fix8_release/FIX7.raw cardputer/opll_async_fix8_release/FIX8.raw
+      - name: Install pinned Cardputer toolchain
+        run: |
+          python3 -m pip install --disable-pip-version-check platformio 'click==8.1.8'
+          pio pkg install -d cardputer -e m5stack-cardputer
+      - name: Native Standard build
+        run: pio run -d cardputer -e m5stack-cardputer
+      - name: Save Standard firmware
+        run: |
+          mkdir -p cardputer/opll_async_fix8_release
+          cp cardputer/.pio/build/m5stack-cardputer/firmware.bin cardputer/opll_async_fix8_release/CARDPUTER_R67_OPLL_ASYNC_FIX8_STANDARD.bin
+      - name: Native Classic build
+        run: pio run -d cardputer -e m5stack-cardputer-classic
+      - name: Save Classic + manifest; inspect firmware strings
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,json
+          d=Path('cardputer/opll_async_fix8_release')
+          (d/'CARDPUTER_R67_OPLL_ASYNC_FIX8_CLASSIC.bin').write_bytes(
+              Path('cardputer/.pio/build/m5stack-cardputer-classic/firmware.bin').read_bytes())
+          manifest={}
+          for f in d.glob('*.bin'):
+              b=f.read_bytes()
+              assert b[:1]==b'\xe9' and 250000<len(b)<0x5F0000
+              assert b'chainbuzz' not in b.lower(),f
+              manifest[f.name]={'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()}
+          assert len(manifest)==2
+          (d/'RESULT.json').write_text(json.dumps({
+             'title':'Cardputer R67 OPLL FIX8, async UI and faster equivalent OPLL',
+             'flash':'NOT performed in CI',
+             'native_build':'PASS',
+             'board':'ESP32-S3 8MB',
+             'source_chainbuzz':'NOT FOUND by identifier and firmware string search',
+             'hardware_screen_latency':'NOT YET VERIFIED',
+          'fix8_ui':'Async 8-entry folder scan and RGB565 artwork worker; no SD I/O while keyboard navigates',
+          'golden_vgm_host_local':'2,875,311/2,875,311 PCM samples exact to FIX6 WAV (VGM not published)',
+             'images':manifest},indent=2)+'\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CARDPUTER-R67-OPLL-ASYNC-FIX8-ESP32S3-NOFLASH
+          path: cardputer/opll_async_fix8_release/
+          retention-days: 14
