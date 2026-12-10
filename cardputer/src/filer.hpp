@@ -25,12 +25,17 @@
 struct fl{
   uint8_t filename[PATHMAX];
   uint8_t type;
+  uint32_t size_bytes; // discovered by the low-priority SD scanner
+  uint8_t chip_info;   // 0=unknown, 1=OPM+C140, 2=OPM, 3=C140
 };
 
 void disptitle(int stat, char *title);
 void dispmenu();
 void hitkey();
 int makevgmlist(fs::FS &fs);
+bool browser_async_poll();
+bool browser_async_busy();
+void browser_async_cancel();
 void dispfiles(int disp, int sel, bool start);
 void deletetemp(fs::FS &fs);
 int selectfile();
