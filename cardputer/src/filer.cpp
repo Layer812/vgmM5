@@ -279,7 +279,7 @@ static bool browse_publish(uint32_t generation,const struct fl *items,
 }
 static void browse_worker(void*) {
     uint32_t handled=0;
-    struct fl chunk[BROWSE_BATCH];
+    static struct fl chunk[BROWSE_BATCH]; // one worker instance; do not consume 2KiB of FreeRTOS task stack
     while(true) {
         const uint32_t wanted=browse_generation.load(std::memory_order_acquire);
         if(wanted==handled) {
