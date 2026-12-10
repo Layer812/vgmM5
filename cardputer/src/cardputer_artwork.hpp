@@ -8,6 +8,9 @@
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
+#include <atomic>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
 namespace cardputer_artwork {
 enum Kind : uint8_t { FOLDER=0, VGM=1, MDX=2, PARENT=3 };
@@ -312,6 +315,155 @@ static inline void draw(const char* fullpath,Kind kind,
   lcd.fillRect(x-2,y-2,side+4,side+4,0x09C4);
   e.image.pushSprite(x,y);
   lcd.drawRoundRect(x-2,y-2,side+4,side+4,4,0x35AA);
+}
+
+// FIX8: true asynchronous browser artwork. The worker owns a separate
+// 16-bit sprite and performs ALL microSD probing/JPEG/PNG decoding off
+// the keyboard/display thread. UI only transfers finished RGB565 pixels
+// into the existing 4-entry decoded cover cache and calls pushSprite.
+// The now-playing screen retains the original synchronous cached draw().
+struct AsyncCover {
+  LGFX_Sprite scratch;
+  char path[320]={};
+  Kind kind=VGM;
+  uint16_t side=62;
+  std::atomic<uint32_t> requested{0};
+  std::atomic<uint32_t> published{0};
+  uint32_t completed=0;
+  bool bitmap_valid=false;
+  TaskHandle_t task=nullptr;
+  portMUX_TYPE mux=portMUX_INITIALIZER_UNLOCKED;
+  AsyncCover():scratch(&M5Cardputer.Display){}
+};
+inline AsyncCover& pending_cover() {static AsyncCover job;return job;}
+static inline void cover_worker(void*) {
+  AsyncCover& job=pending_cover();
+  uint32_t handled=0;
+  while(true) {
+    const uint32_t requested=job.requested.load(std::memory_order_acquire);
+    if(requested==handled) {
+      ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
+      continue;
+    }
+    handled=requested;
+    char path[320];
+    Kind kind;int side;
+    portENTER_CRITICAL(&job.mux);
+    snprintf(path,sizeof(path),"%s",job.path);
+    kind=job.kind;side=job.side;
+    portEXIT_CRITICAL(&job.mux);
+    // Never modify the backing sprite while the UI is transferring it.
+    while(job.published.load(std::memory_order_acquire)) {
+      if(job.requested.load(std::memory_order_acquire)!=handled)break;
+      vTaskDelay(1);
+    }
+    if(job.requested.load(std::memory_order_acquire)!=handled)continue;
+    bool good=true;
+    if(job.scratch.width()!=side || job.scratch.height()!=side) {
+      job.scratch.deleteSprite();
+      job.scratch.setColorDepth(16);
+      good=job.scratch.createSprite(side,side)!=nullptr;
+    }
+    if(good) {
+      job.scratch.fillSprite(0x09C4);
+      char candidate[320]={};
+      bool rendered=false;
+      // Background decoder: foreground never calls SD.exists/open.
+      for(unsigned which=0;which<22&&!rendered;++which) {
+        if(job.requested.load(std::memory_order_acquire)!=handled)break;
+        if(!resolve(path,kind,candidate,sizeof(candidate),which))break;
+        job.scratch.fillRect(0,0,side,side,0x0842);
+        rendered=draw_real(job.scratch,candidate,0,0,side);
+      }
+      if(job.requested.load(std::memory_order_acquire)!=handled)continue;
+      if(!rendered)draw_default(job.scratch,path,kind,0,0,side);
+    }
+    if(job.requested.load(std::memory_order_acquire)!=handled)continue;
+    job.bitmap_valid=good;
+    job.published.store(handled,std::memory_order_release);
+    while(job.published.load(std::memory_order_acquire)!=0) {
+      if(job.requested.load(std::memory_order_acquire)!=handled)break;
+      vTaskDelay(1);
+    }
+  }
+}
+static inline void cancel_async() {
+  AsyncCover& job=pending_cover();
+  job.requested.fetch_add(1,std::memory_order_acq_rel);
+  job.published.store(0,std::memory_order_release);
+  portENTER_CRITICAL(&job.mux);
+  job.path[0]=0;
+  portEXIT_CRITICAL(&job.mux);
+  job.completed=0;
+  if(job.task)xTaskNotifyGive(job.task);
+}
+static inline bool draw_async(const char* fullpath,Kind kind,int x,int y,int side) {
+  if(!fullpath||side<16)return true;
+  auto& lcd=M5Cardputer.Display;
+  DecodedThumb* cache=thumbnails();
+  for(unsigned i=0;i<4;++i) {
+    DecodedThumb& e=cache[i];
+    if(e.valid&&e.side==side&&e.kind==kind&&strcmp(e.name,fullpath)==0) {
+      e.age=++age_counter();
+      lcd.fillRect(x-2,y-2,side+4,side+4,0x09C4);
+      e.image.pushSprite(x,y);
+      lcd.drawRoundRect(x-2,y-2,side+4,side+4,4,0x35AA);
+      return true;
+    }
+  }
+  AsyncCover& job=pending_cover();
+  if(!job.task) {
+    if(xTaskCreatePinnedToCore(cover_worker,"CoverDecode",6144,nullptr,1,&job.task,0)!=pdPASS) {
+      job.task=nullptr;
+      return true; // low-memory fallback: placeholder remains, never block keys
+    }
+  }
+  const uint32_t ready=job.published.load(std::memory_order_acquire);
+  const uint32_t current=job.requested.load(std::memory_order_acquire);
+  if(ready && ready==current && strcmp(job.path,fullpath)==0 &&
+     job.kind==kind && job.side==side) {
+    const bool valid=job.bitmap_valid;
+    if(valid) {
+      unsigned victim=0;
+      for(unsigned i=0;i<4;++i) {
+        if(!cache[i].valid){victim=i;break;}
+        if(cache[i].age<cache[victim].age)victim=i;
+      }
+      DecodedThumb& e=cache[victim];
+      e.valid=false;
+      if(e.side!=side) {
+        e.image.deleteSprite();
+        e.image.setColorDepth(16);
+        if(e.image.createSprite(side,side))e.side=(uint16_t)side;
+      }
+      if(e.side==side&&e.image.getBuffer()&&job.scratch.getBuffer()) {
+        memcpy(e.image.getBuffer(),job.scratch.getBuffer(),(size_t)side*side*2u);
+        snprintf(e.name,sizeof(e.name),"%s",fullpath);
+        e.kind=kind;e.age=++age_counter();e.valid=true;
+        lcd.fillRect(x-2,y-2,side+4,side+4,0x09C4);
+        e.image.pushSprite(x,y);
+        lcd.drawRoundRect(x-2,y-2,side+4,side+4,4,0x35AA);
+      }
+    }
+    job.completed=current;
+    job.published.store(0,std::memory_order_release);
+    return true;
+  }
+  if(!ready && job.completed==current && current&&job.path[0]&&
+     strcmp(job.path,fullpath)==0 && job.kind==kind && job.side==side)
+    return true;
+  if(strcmp(job.path,fullpath)==0&&job.kind==kind&&job.side==side)
+    return false; // already queued/decoding on worker; keep polling
+  portENTER_CRITICAL(&job.mux);
+  snprintf(job.path,sizeof(job.path),"%s",fullpath);
+  job.kind=kind;
+  job.side=(uint16_t)side;
+  job.completed=0;
+  job.published.store(0,std::memory_order_release);
+  job.requested.fetch_add(1,std::memory_order_release);
+  portEXIT_CRITICAL(&job.mux);
+  xTaskNotifyGive(job.task);
+  return false;
 }
 } // namespace cardputer_artwork
 #endif
