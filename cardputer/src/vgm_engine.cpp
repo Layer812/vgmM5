@@ -1089,6 +1089,14 @@ void vgm_engine_stop() {
     // Flushing before delay(50) could let a blocked old playRaw requeue stale PCM.
     // MDX owns the same speaker while it is playing: never cut its audio.
     if (!mdx_engine_is_playing()) M5.Speaker.stop((uint8_t)0);
+    // FIX8: one passive timing report only AFTER playback is stopped.
+    // Empty edges indicate pressure risk, not confirmed hardware DMA gaps.
+    const uint32_t peak_us=cardputer_opll_peak_gen_us.load(std::memory_order_relaxed);
+    if(peak_us)Serial.printf(
+      "[CARDPUTER FIX8 AUDIO END] peak512_us=%lu budget_us=%lu ring_empty_edges=%lu\n",
+      (unsigned long)peak_us,
+      (unsigned long)(1000000ULL * BUFF_SIZE / actual_sample_rate),
+      (unsigned long)cardputer_opll_ring_empty_edges.load(std::memory_order_relaxed));
 #endif 
     pcm_engine_free(&g_pcm_engine); 
     if (vgm_mmap_handle) {
