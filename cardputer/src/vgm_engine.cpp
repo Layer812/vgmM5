@@ -860,11 +860,15 @@ bool vgm_engine_play(const char* filepath, bool use_sd) {
           active_chips[1] == &ssg_wrapper) ||
          (active_chips[0] == &ssg_wrapper &&
           active_chips[1] == &vgmm5lib_opll_wrapper))) {
-        g_ssg_engine.vol_table[0] = 0;
-        for (int i = 1; i < 16; ++i) {
-            g_ssg_engine.vol_table[i] = (int32_t)(
-                54000.0 * pow(10.0, (i - 15) * 3.0 / 20.0));
-        }
+        // FIX8: compile-time AY 54k table is byte-identical to FIX7
+        // 54000.0 * pow(10.0, (i-15)*3.0/20.0) int truncation,
+        // while avoiding a new double-precision libm call at track load.
+        static constexpr int32_t approved_ay_54k[16] = {
+            0, 428, 605, 855, 1208, 1707, 2412, 3407,
+            4812, 6798, 9602, 13564, 19159, 27064, 38229, 54000
+        };
+        for (unsigned i = 0; i < 16; ++i)
+            g_ssg_engine.vol_table[i] = approved_ay_54k[i];
     }
 #endif
 
