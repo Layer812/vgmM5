@@ -1287,6 +1287,23 @@ static uint32_t profile_start_time = 0;
 static uint32_t profile_total_time = 0;
 static uint32_t profile_blocks = 0;
 
+
+// FIX8: integer-exact DC high-pass decay with an Xtensa-friendly fast path.
+// Ported from the separately reviewed CoreS3 PR54 calculation. For normal
+// dynamic range, replace software signed64 multiplication/division with
+// 32-bit operations. Extreme values retain the original C++ expression.
+#if defined(IS_CARDPUTER)
+static inline int64_t cardputer_dc_decay_exact(int64_t state) {
+    static constexpr int64_t limit=(int64_t)((UINT32_MAX-1023u)/5u);
+    if (state >= -limit && state <= limit) {
+        const uint32_t a=(uint32_t)(state<0?-state:state);
+        const uint32_t decayed=a-((a*5u+1023u)>>10);
+        return state<0?-(int64_t)decayed:(int64_t)decayed;
+    }
+    return (state*INT64_C(1019))/INT64_C(1024);
+}
+#endif
+
 void IRAM_ATTR processAudioBlock() {
     if (!isPlaying) return;
     uint32_t t_start = esp_timer_get_time();
@@ -1339,8 +1356,13 @@ void IRAM_ATTR processAudioBlock() {
         int32_t in_l = (int32_t)mix_l;
         int32_t in_r = (int32_t)mix_r;
 
+#if defined(IS_CARDPUTER)
+        dc_state_l = ((int64_t)in_l - (int64_t)dc_prev_l) * 16384 + cardputer_dc_decay_exact(dc_state_l);
+        dc_state_r = ((int64_t)in_r - (int64_t)dc_prev_r) * 16384 + cardputer_dc_decay_exact(dc_state_r);
+#else
         dc_state_l = ((int64_t)in_l - (int64_t)dc_prev_l) * 16384 + (dc_state_l * 1019) / 1024;
         dc_state_r = ((int64_t)in_r - (int64_t)dc_prev_r) * 16384 + (dc_state_r * 1019) / 1024;
+#endif
         
         dc_prev_l = in_l;
         dc_prev_r = in_r;
