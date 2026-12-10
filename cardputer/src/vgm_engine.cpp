@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <Wire.h>
+#include <math.h>
 
 #include <FFat.h>
 #include <SD.h>
@@ -846,6 +847,26 @@ bool vgm_engine_play(const char* filepath, bool use_sd) {
     // ========================================================
     global_chip_count = (active_chip_count > 0) ? active_chip_count : 1;
     Serial.printf("[VGM] Mixer: chip_count=%d\n", global_chip_count);
+#if defined(IS_CARDPUTER)
+    // FIX7 WAV parity: the verified 65.20-second host reference used
+    // Cardputer's original 54,000-level AY table, whereas the R67 shared
+    // vgmM5lib SSG engine initializes that table with 12,000. This is an
+    // audible difference even if the speaker queue never underruns.
+    // Match the user's approved waveform ONLY for the exact YM2413+AY
+    // two-chip configuration. Do not alter AY-only / OPNA / other tracks
+    // or other M5 products.
+    if (active_chip_count == 2 &&
+        ((active_chips[0] == &vgmm5lib_opll_wrapper &&
+          active_chips[1] == &ssg_wrapper) ||
+         (active_chips[0] == &ssg_wrapper &&
+          active_chips[1] == &vgmm5lib_opll_wrapper))) {
+        g_ssg_engine.vol_table[0] = 0;
+        for (int i = 1; i < 16; ++i) {
+            g_ssg_engine.vol_table[i] = (int32_t)(
+                54000.0 * pow(10.0, (i - 15) * 3.0 / 20.0));
+        }
+    }
+#endif
 
 #if defined(IS_CARDPUTER)
     // FIX6: YM2413 starts on the file's own first VGM timestamp.
@@ -1061,8 +1082,14 @@ bool vgm_engine_play(const char* filepath, bool use_sd) {
 void vgm_engine_stop() {
     isPlaying = false;
     isPaused = false;
-    g_vgmm5lib_opll_active = false; 
-    delay(50); 
+    g_vgmm5lib_opll_active = false;
+    delay(50); // Let any in-flight M5Unified playRaw enqueue on Core0 finish.
+#if defined(IS_CARDPUTER)
+    // FIX7: after the old feeder has quiesced, flush its 2-slot queue.
+    // Flushing before delay(50) could let a blocked old playRaw requeue stale PCM.
+    // MDX owns the same speaker while it is playing: never cut its audio.
+    if (!mdx_engine_is_playing()) M5.Speaker.stop((uint8_t)0);
+#endif 
     pcm_engine_free(&g_pcm_engine); 
     if (vgm_mmap_handle) {
         spi_flash_munmap(vgm_mmap_handle);
@@ -1321,6 +1348,9 @@ void IRAM_ATTR processAudioBlock() {
         mix_l = cores3_r67_saturate_i32(dc_state_l / 16384);
         mix_r = cores3_r67_saturate_i32(dc_state_r / 16384);
 
+#if !defined(IS_CARDPUTER)
+// FIX7: this EQ is Atom-only; the virtual board query must not run
+// 44,100 times/sec in Cardputer's YM2413+AY realtime PCM loop.
 if (M5.getBoard() == m5::board_t::board_M5AtomS3 || M5.getBoard() == m5::board_t::board_M5AtomVoiceS3R || M5.getBoard() == m5::board_t::board_M5AtomS3R) {
         // ☁E小型スピーカー用 EQ補正 (高音マイルド化 ＋ 低音ブースト)
         
@@ -1338,6 +1368,7 @@ if (M5.getBoard() == m5::board_t::board_M5AtomS3 || M5.getBoard() == m5::board_t
         mix_l += (eq_bass_l * 2);
         mix_r += (eq_bass_r * 2);
 }
+#endif
 
         // Same 26k-knee / soft-peak arithmetic as the CoreS3 output.
         mix_l = cores3_r67_true_peak_limiter(cores3_r67_saturate_i32(mix_l));
@@ -1429,7 +1460,6 @@ static bool g_es8388_detected = false;
 void audio_play_task(void *args) {
 #if defined(IS_CARDPUTER)
     bool last_empty = false;
-    uint32_t last_opll_report_ms = 0;
 #endif
     while (true) {
         bool any_playing = (isPlaying && !isPaused) || mdx_engine_is_playing();
@@ -1441,16 +1471,9 @@ void audio_play_task(void *args) {
             xSemaphoreGive(xSemaphore); // wake producer if it is waiting
         }
         last_empty = empty_now;
-        const uint32_t now_ms = millis();
-        if (isPlaying && g_vgmm5lib_opll_active &&
-            (uint32_t)(now_ms - last_opll_report_ms) >= 5000u) {
-            last_opll_report_ms = now_ms;
-            Serial.printf("[CARDPUTER OPLL FIX6] peak_block_us=%lu budget_us=%lu ring_empty_edges=%lu queued=%d\n",
-              (unsigned long)cardputer_opll_peak_gen_us.exchange(0),
-              (unsigned long)(1000000ULL * BUFF_SIZE / actual_sample_rate),
-              (unsigned long)cardputer_opll_ring_empty_edges.exchange(0),
-              (int)wav_count.load());
-        }
+        // FIX7: never call Serial.printf inside the realtime speaker feeder.
+        // The previous 5-second telemetry could block the Core0 feeder while
+        // its tiny M5Unified two-slot queue ran dry. Counters remain live.
 #endif
         if (prebuffering && wav_count >= (WAV_BUFF_COUNT - 4)) {
             prebuffering = false;
@@ -1497,9 +1520,9 @@ void audio_play_task(void *args) {
                     xSemaphoreGive(xSemaphore);
                 }
 #if defined(IS_CARDPUTER)
-                // playRaw itself applies backpressure when its queue is
-                // full. Do not add another fixed 8ms pacing delay.
-                vTaskDelay(1);
+                // FIX7: playRaw already blocks when both M5Unified queue slots
+                // are occupied. Do not add a 1-tick hole after each PCM block:
+                // queue the next block immediately, preserving sample order.
 #else
                 vTaskDelay(pdMS_TO_TICKS(8));
 #endif
@@ -1671,8 +1694,15 @@ skip_es8388_init:
     
     // タスク起動
     xSemaphore = xSemaphoreCreateBinary();
+#if defined(IS_CARDPUTER)
+    // FIX7: protect PCM production and feeder from UI / storage task bursts.
+    // M5Unified speaker DMA task keeps its independently higher priority.
+    xTaskCreatePinnedToCore(audio_generate_task, "AudioGenTask", 8192, NULL, 8, &playTaskHandle, 1);
+    xTaskCreatePinnedToCore(audio_play_task, "AudioPlayTask", 4096, NULL, 9, NULL, 0);
+#else
     xTaskCreatePinnedToCore(audio_generate_task, "AudioGenTask", 8192, NULL, 5, &playTaskHandle, 1);
     xTaskCreatePinnedToCore(audio_play_task, "AudioPlayTask", 4096, NULL, 4, NULL, 0);
+#endif
 
     isPlaying = false;
 }

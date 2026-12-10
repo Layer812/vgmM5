@@ -1,6 +1,11 @@
 #if defined(__GNUC__)
-/* R4: -O2 for this proven hot audio translation unit only. Do not enable -ffast-math. */
+#if defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)
+/* FIX7: Cardputer native YM2413 hot loops only. Keep IEEE rounding;
+ * -ffast-math remains forbidden to preserve the golden FIX6 WAV PCM. */
+#pragma GCC optimize ("O3")
+#else
 #pragma GCC optimize ("O2")
+#endif
 #endif
 #include "ym2413_eg.h"
 #include <string.h>
