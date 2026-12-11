@@ -194,7 +194,22 @@ class PsgChip final : public ISoundChip { public: PsgChip(TickFunc tf, PSGSoundE
 class SsgChip final : public ISoundChip { public: SsgChip() : ISoundChip(wrap_ssg_tick) {} void write(uint8_t port, uint16_t reg, uint8_t data) override { ssg_engine_write(&g_ssg_engine, reg, data); } };
 class SccChip final : public ISoundChip { public: SccChip() : ISoundChip(wrap_scc_tick) {} void write(uint8_t port, uint16_t reg, uint8_t data) override { scc_engine_write(&g_scc_engine, port, reg, data); } };
 
-// Same independent R31 YM2413 bridge as CoreS3 production.
+// FIX9: R6 exact FM/OPLL source is independently linked for YM2413 only.
+extern "C" void r6_opll_compat_init(uint32_t output_hz, uint32_t chip_hz);
+extern "C" void r6_opll_compat_write(uint8_t reg, uint8_t data);
+extern "C" void r6_opll_compat_tick(int32_t* left, int32_t* right);
+void IRAM_ATTR wrap_r6_opll_tick(ISoundChip*, int32_t* l, int32_t* r) {
+    r6_opll_compat_tick(l, r);
+}
+class R6OpllChip final : public ISoundChip {
+public:
+    R6OpllChip() : ISoundChip(wrap_r6_opll_tick) {}
+    void write(uint8_t, uint16_t reg, uint8_t data) override {
+        r6_opll_compat_write((uint8_t)reg,data);
+    }
+};
+// The R31 bridge source remains available in repository for A/B comparisons,
+// but is not used by this FIX9 Cardputer experimental YM2413 firmware.
 static r31_vgm_bridge g_vgmm5lib_opll{};
 static bool g_vgmm5lib_opll_active = false;
 void IRAM_ATTR wrap_vgmm5lib_opll_tick(ISoundChip*, int32_t* l, int32_t* r) {
@@ -258,6 +273,7 @@ SsgChip     ssg_wrapper;
 SccChip     scc_wrapper;
 OpnxChip    opnx_wrapper;
 VgmM5LibOpllChip vgmm5lib_opll_wrapper;
+R6OpllChip r6_opll_wrapper;
 
 int skipGzipHeader(const uint8_t *data, size_t size) {
     if (size < 10) return -1;
@@ -780,11 +796,14 @@ bool vgm_engine_play(const char* filepath, bool use_sd) {
             vgm_engine_stop();
             return false;
         }
-        r31_vgm_bridge_init(&g_vgmm5lib_opll,
-                            vgm_ym2413_clock & 0x3FFFFFFFu,
-                            actual_sample_rate, YM2413_SMOOTH);
-        g_vgmm5lib_opll_active = true;
-        active_chips[active_chip_count++] = &vgmm5lib_opll_wrapper;
+        // FIX9: R6's actual fm_engine.c (not the later shared-core legacy
+        // approximation). Its channel/instrument/EG code is byte-identical
+        // to preserved Cardputer R6. Only this chip is reverted.
+        r6_opll_compat_init(actual_sample_rate,
+                            vgm_ym2413_clock & 0x3FFFFFFFu);
+        Serial.println("[CARDPUTER FIX9] R6 ORIGINAL OPLL CODE ACTIVE");
+        g_vgmm5lib_opll_active = false;
+        active_chips[active_chip_count++] = &r6_opll_wrapper;
         active_channel_count += 9;
     }
 
@@ -856,10 +875,10 @@ bool vgm_engine_play(const char* filepath, bool use_sd) {
     // two-chip configuration. Do not alter AY-only / OPNA / other tracks
     // or other M5 products.
     if (active_chip_count == 2 &&
-        ((active_chips[0] == &vgmm5lib_opll_wrapper &&
+        ((active_chips[0] == &r6_opll_wrapper &&
           active_chips[1] == &ssg_wrapper) ||
          (active_chips[0] == &ssg_wrapper &&
-          active_chips[1] == &vgmm5lib_opll_wrapper))) {
+          active_chips[1] == &r6_opll_wrapper))) {
         // FIX8: compile-time AY 54k table is byte-identical to FIX7
         // 54000.0 * pow(10.0, (i-15)*3.0/20.0) int truncation,
         // while avoiding a new double-precision libm call at track load.
@@ -1151,7 +1170,7 @@ void processVGM() {
             case 0x4F: { uint8_t val = readByte(); /* Game Gear Stereo - not supported yet */ break; }
             case 0x51: {
                 uint8_t reg = readByte(); uint8_t val = readByte();
-                vgmm5lib_opll_wrapper.write(0, reg, val);
+                r6_opll_wrapper.write(0, reg, val);
                 break;
             }
             case 0x5A: { uint8_t reg = readByte(); uint8_t val = readByte(); fm_wrapper.write(0, reg, val); break; }
