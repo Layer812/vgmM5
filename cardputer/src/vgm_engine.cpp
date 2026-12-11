@@ -860,11 +860,15 @@ bool vgm_engine_play(const char* filepath, bool use_sd) {
           active_chips[1] == &ssg_wrapper) ||
          (active_chips[0] == &ssg_wrapper &&
           active_chips[1] == &vgmm5lib_opll_wrapper))) {
-        g_ssg_engine.vol_table[0] = 0;
-        for (int i = 1; i < 16; ++i) {
-            g_ssg_engine.vol_table[i] = (int32_t)(
-                54000.0 * pow(10.0, (i - 15) * 3.0 / 20.0));
-        }
+        // FIX8: compile-time AY 54k table is byte-identical to FIX7
+        // 54000.0 * pow(10.0, (i-15)*3.0/20.0) int truncation,
+        // while avoiding a new double-precision libm call at track load.
+        static constexpr int32_t approved_ay_54k[16] = {
+            0, 428, 605, 855, 1208, 1707, 2412, 3407,
+            4812, 6798, 9602, 13564, 19159, 27064, 38229, 54000
+        };
+        for (unsigned i = 0; i < 16; ++i)
+            g_ssg_engine.vol_table[i] = approved_ay_54k[i];
     }
 #endif
 
@@ -1089,6 +1093,14 @@ void vgm_engine_stop() {
     // Flushing before delay(50) could let a blocked old playRaw requeue stale PCM.
     // MDX owns the same speaker while it is playing: never cut its audio.
     if (!mdx_engine_is_playing()) M5.Speaker.stop((uint8_t)0);
+    // FIX8: one passive timing report only AFTER playback is stopped.
+    // Empty edges indicate pressure risk, not confirmed hardware DMA gaps.
+    const uint32_t peak_us=cardputer_opll_peak_gen_us.load(std::memory_order_relaxed);
+    if(peak_us)Serial.printf(
+      "[CARDPUTER FIX8 AUDIO END] peak512_us=%lu budget_us=%lu ring_empty_edges=%lu\n",
+      (unsigned long)peak_us,
+      (unsigned long)(1000000ULL * BUFF_SIZE / actual_sample_rate),
+      (unsigned long)cardputer_opll_ring_empty_edges.load(std::memory_order_relaxed));
 #endif 
     pcm_engine_free(&g_pcm_engine); 
     if (vgm_mmap_handle) {
@@ -1287,6 +1299,23 @@ static uint32_t profile_start_time = 0;
 static uint32_t profile_total_time = 0;
 static uint32_t profile_blocks = 0;
 
+
+// FIX8: integer-exact DC high-pass decay with an Xtensa-friendly fast path.
+// Ported from the separately reviewed CoreS3 PR54 calculation. For normal
+// dynamic range, replace software signed64 multiplication/division with
+// 32-bit operations. Extreme values retain the original C++ expression.
+#if defined(IS_CARDPUTER)
+static inline int64_t cardputer_dc_decay_exact(int64_t state) {
+    static constexpr int64_t limit=(int64_t)((UINT32_MAX-1023u)/5u);
+    if (state >= -limit && state <= limit) {
+        const uint32_t a=(uint32_t)(state<0?-state:state);
+        const uint32_t decayed=a-((a*5u+1023u)>>10);
+        return state<0?-(int64_t)decayed:(int64_t)decayed;
+    }
+    return (state*INT64_C(1019))/INT64_C(1024);
+}
+#endif
+
 void IRAM_ATTR processAudioBlock() {
     if (!isPlaying) return;
     uint32_t t_start = esp_timer_get_time();
@@ -1339,8 +1368,13 @@ void IRAM_ATTR processAudioBlock() {
         int32_t in_l = (int32_t)mix_l;
         int32_t in_r = (int32_t)mix_r;
 
+#if defined(IS_CARDPUTER)
+        dc_state_l = ((int64_t)in_l - (int64_t)dc_prev_l) * 16384 + cardputer_dc_decay_exact(dc_state_l);
+        dc_state_r = ((int64_t)in_r - (int64_t)dc_prev_r) * 16384 + cardputer_dc_decay_exact(dc_state_r);
+#else
         dc_state_l = ((int64_t)in_l - (int64_t)dc_prev_l) * 16384 + (dc_state_l * 1019) / 1024;
         dc_state_r = ((int64_t)in_r - (int64_t)dc_prev_r) * 16384 + (dc_state_r * 1019) / 1024;
+#endif
         
         dc_prev_l = in_l;
         dc_prev_r = in_r;

@@ -3,6 +3,9 @@
 #include <M5Cardputer.h>
 #include <SPI.h>
 #include <time.h>
+#include <atomic>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 // #include <ESP32-targz.h>
 #include "filer.hpp"
 #include "cardputer_artwork.hpp"
@@ -187,7 +190,7 @@ bool ismdxfile(const char *fileName) {
   return (strcmp(".mdx", exttmp) == 0);
 }
 
-int makevgmlist(fs::FS &fs) {
+static int makevgmlist_sync(fs::FS &fs) {
   int i = 0;
   if (filelist == nullptr) {
       filelist = (struct fl *)malloc(sizeof(struct fl) * LISTMAX);
@@ -236,6 +239,171 @@ int makevgmlist(fs::FS &fs) {
   return i;
 }
 
+
+// FIX8: the microSD file system is enumerated in a low-priority Core0 worker.
+// The UI's filelist is NEVER touched by the worker. Only eight entries are
+// staged at a time (2.1KiB), avoiding a second 65KiB table on PSRAM-less S3.
+// The active screen and keyboard never wait for openNextFile()/SD I/O.
+namespace {
+constexpr unsigned BROWSE_BATCH = 8;
+portMUX_TYPE browse_request_mux = portMUX_INITIALIZER_UNLOCKED;
+std::atomic<uint32_t> browse_generation{0};
+std::atomic<uint32_t> browse_published{0};
+std::atomic<bool> browse_scan_done{true};
+TaskHandle_t browse_task_handle = nullptr;
+char browse_request_path[PATHMAX] = "/";
+int browse_request_limit = LISTMAX;
+struct fl browse_staged[BROWSE_BATCH];
+uint8_t browse_staged_count = 0;
+bool browse_staged_last = false;
+
+static bool browse_publish(uint32_t generation,const struct fl *items,
+                           uint8_t count,bool last) {
+    while(browse_published.load(std::memory_order_acquire) != 0) {
+        if(browse_generation.load(std::memory_order_acquire) != generation)
+            return false; // the user has already entered another folder
+        vTaskDelay(1);
+    }
+    if(browse_generation.load(std::memory_order_acquire) != generation)
+        return false;
+    if(count) memcpy(browse_staged,items,(size_t)count*sizeof(struct fl));
+    browse_staged_count=count;
+    browse_staged_last=last;
+    browse_published.store(generation,std::memory_order_release);
+    while(browse_published.load(std::memory_order_acquire) != 0) {
+        if(browse_generation.load(std::memory_order_acquire) != generation)
+            return false;
+        vTaskDelay(1);
+    }
+    return browse_generation.load(std::memory_order_acquire) == generation;
+}
+static void browse_worker(void*) {
+    uint32_t handled=0;
+    static struct fl chunk[BROWSE_BATCH]; // one worker instance; do not consume 2KiB of FreeRTOS task stack
+    while(true) {
+        const uint32_t wanted=browse_generation.load(std::memory_order_acquire);
+        if(wanted==handled) {
+            ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
+            continue;
+        }
+        handled=wanted;
+        char path[PATHMAX];
+        int limit=LISTMAX;
+        portENTER_CRITICAL(&browse_request_mux);
+        snprintf(path,sizeof(path),"%s",browse_request_path);
+        limit=browse_request_limit;
+        portEXIT_CRITICAL(&browse_request_mux);
+        File root=SD.open(path,FILE_READ);
+        uint8_t chunk_count=0;
+        int total=0;
+        if(root && root.isDirectory()) {
+            File item=root.openNextFile();
+            while(item && browse_generation.load(std::memory_order_acquire)==handled) {
+                struct fl entry={};
+                const char* name=item.name();
+                if(item.isDirectory()) {
+                    if(strcmp(name,"System Volume Information")!=0 &&
+                       strcmp(name,"/System Volume Information")!=0) {
+                        entry.type=TYPE_SDIR;
+                    }
+                } else if(isvgmfile(name)) {
+                    entry.type=TYPE_VGM;
+                } else if(ismdxfile(name)) {
+                    entry.type=TYPE_MDX;
+                }
+                if(entry.type) {
+                    snprintf((char*)entry.filename,PATHMAX,"%s",name);
+                    entry.size_bytes=(uint32_t)item.size();
+                    // File headers are read on the worker, never in UI drawing.
+                    if(entry.type==TYPE_VGM && entry.size_bytes>=0xB0 &&
+                       !cardputer_artwork::ext_is(name,".vgz")) {
+                        uint8_t header[0xB0]={};
+                        if(item.read(header,sizeof(header))==(int)sizeof(header) &&
+                           memcmp(header,"Vgm ",4)==0) {
+                            const bool opm=header[0x30]||header[0x31]||
+                                           header[0x32]||header[0x33];
+                            const bool c140=header[0xA8]||header[0xA9]||
+                                            header[0xAA]||header[0xAB];
+                            entry.chip_info=opm?(c140?1:2):(c140?3:0);
+                        }
+                    }
+                    chunk[chunk_count++]=entry;
+                    ++total;
+                    if(chunk_count==BROWSE_BATCH) {
+                        if(!browse_publish(handled,chunk,chunk_count,false))break;
+                        chunk_count=0;
+                    }
+                }
+                item.close();
+                if(total>=limit)break;
+                item=root.openNextFile();
+            }
+            if(item)item.close();
+            root.close();
+        } else if(root) root.close();
+        if(browse_generation.load(std::memory_order_acquire)==handled)
+            (void)browse_publish(handled,chunk,chunk_count,true);
+    }
+}
+} // namespace
+
+bool browser_async_busy() { return !browse_scan_done.load(std::memory_order_acquire); }
+
+void browser_async_cancel() {
+    browse_generation.fetch_add(1,std::memory_order_acq_rel);
+    browse_published.store(0,std::memory_order_release);
+    browse_scan_done.store(true,std::memory_order_release);
+    if(browse_task_handle)xTaskNotifyGive(browse_task_handle);
+}
+
+bool browser_async_poll() {
+    const uint32_t ready=browse_published.load(std::memory_order_acquire);
+    if(!ready)return false;
+    if(ready!=browse_generation.load(std::memory_order_acquire)) {
+        browse_published.store(0,std::memory_order_release);
+        return false;
+    }
+    const unsigned added=(unsigned)browse_staged_count;
+    if(filelist && added && filenum+added<=LISTMAX) {
+        memcpy(&filelist[filenum],browse_staged,added*sizeof(struct fl));
+        filenum+=(int)added;
+    }
+    if(browse_staged_last)browse_scan_done.store(true,std::memory_order_release);
+    browse_published.store(0,std::memory_order_release);
+    return added!=0||browse_staged_last;
+}
+
+int makevgmlist(fs::FS &fs) {
+    if(!filelist)filelist=(struct fl*)malloc(sizeof(struct fl)*LISTMAX);
+    if(!filelist)return 0;
+    if(!browse_task_handle) {
+        const BaseType_t ok=xTaskCreatePinnedToCore(
+            browse_worker,"VgmFolderScan",4096,nullptr,1,&browse_task_handle,0);
+        if(ok!=pdPASS) {
+            browse_task_handle=nullptr;
+            return makevgmlist_sync(fs); // graceful fallback on low-memory
+        }
+    }
+    // The caller returns immediately; parent navigation is usable even
+    // before the first batch of directory entries is available.
+    filenum=0;
+    if(dirnum>0) {
+        memset(&filelist[0],0,sizeof(filelist[0]));
+        snprintf((char*)filelist[0].filename,PATHMAX,"%s",(char*)dirs[dirnum-1]);
+        filelist[0].type=TYPE_UDIR;
+        filenum=1;
+    }
+    browse_scan_done.store(false,std::memory_order_release);
+    browse_published.store(0,std::memory_order_release);
+    portENTER_CRITICAL(&browse_request_mux);
+    snprintf(browse_request_path,sizeof(browse_request_path),"%s",(char*)cdir);
+    browse_request_limit=LISTMAX-filenum;
+    browse_generation.fetch_add(1,std::memory_order_release);
+    portEXIT_CRITICAL(&browse_request_mux);
+    xTaskNotifyGive(browse_task_handle);
+    return filenum;
+}
+
 // Actual Cardputer screen: 240x135 pixels.
 // Header 0..26; list x=0..141 (5 x 21px rows); detail x=145..239.
 // Do not use the bottom 19px for permanently visible help text.
@@ -248,18 +416,18 @@ static bool browser_make_path(char* out, size_t cap, const char* item) {
   return written >= 0 && (size_t)written < cap;
 }
 
-static void browser_draw_info(int selection,bool load_artwork) {
+static bool browser_draw_info(int selection,bool load_artwork) {
   auto& lcd=M5Cardputer.Display;
   lcd.fillRect(144,27,96,108,BLACK);
   lcd.drawFastVLine(143,27,108,0x2C68);
-  if(selection<0||selection>=filenum||!filelist)return;
+  if(selection<0||selection>=filenum||!filelist)return true;
   const struct fl& entry=filelist[selection];
   const bool dir=entry.type==TYPE_SDIR||entry.type==TYPE_UDIR;
   const char* stored=(const char*)entry.filename;
   const char* slash=strrchr(stored,'/');
   const char* name=slash&&slash[1]?slash+1:stored;
   char path[PATHMAX+16]={};
-  if(!browser_make_path(path,sizeof(path),stored))return;
+  if(!browser_make_path(path,sizeof(path),stored))return true;
   const cardputer_artwork::Kind kind =
       entry.type==TYPE_UDIR ? cardputer_artwork::PARENT :
       entry.type==TYPE_SDIR ? cardputer_artwork::FOLDER :
@@ -268,9 +436,10 @@ static void browser_draw_info(int selection,bool load_artwork) {
   // after the cursor settles; decoded RGB565 thumbnails stay cached in RAM.
   if(!load_artwork) {
     cardputer_artwork::draw_placeholder(path,kind,161,31,62);
-    return;
+    return true;
   }
-  cardputer_artwork::draw(path,kind,161,31,62);
+  if(!cardputer_artwork::draw_async(path,kind,161,31,62))
+    return false; // render pending in Core0 worker: never block keys
 
   const char* format=dir?"DIR":entry.type==TYPE_MDX?"MDX":"VGM";
   String ext=String(strrchr(name,'.')?strrchr(name,'.'):"");
@@ -280,32 +449,21 @@ static void browser_draw_info(int selection,bool load_artwork) {
   String chips=dir?(entry.type==TYPE_UDIR?"PARENT /":"OPEN /"):"AUDIO FILE";
 
   if(!dir) {
-    File file=SD.open(path, FILE_READ);
-    if(file&&!file.isDirectory()) {
-      const uint32_t length=(uint32_t)file.size();
+    const uint32_t length=entry.size_bytes;
+    if(length) {
       char human[16];
       if(length>=1048576u)snprintf(human,sizeof(human),"%lu.%luM",
         (unsigned long)(length/1048576u),
         (unsigned long)((length%1048576u)*10u/1048576u));
       else snprintf(human,sizeof(human),"%luK",(unsigned long)((length+1023u)/1024u));
       sizeinfo=human;
-      if(ext==".vgm"&&length>=0xb0u) {
-        uint8_t header[0xb0]={};
-        if(file.read(header,sizeof(header))==(int)sizeof(header)&&
-           memcmp(header,"Vgm ",4)==0) {
-          const bool ym2151=header[0x30]||header[0x31]||header[0x32]||header[0x33];
-          const bool c140=header[0xa8]||header[0xa9]||header[0xaa]||header[0xab];
-          if(ym2151&&c140)chips="OPM+C140";
-          else if(ym2151)chips="YM2151";
-          else if(c140)chips="C140";
-          else chips="VGM AUDIO";
-        }
-      } else if(ext==".vgz")chips="COMPRESSED";
-      else if(entry.type==TYPE_MDX)chips="X68000 MDX";
     }
-    if(file)file.close();
+    if(entry.chip_info==1)chips="OPM+C140";
+    else if(entry.chip_info==2)chips="YM2151";
+    else if(entry.chip_info==3)chips="C140";
+    else if(ext==".vgz")chips="COMPRESSED";
+    else if(entry.type==TYPE_MDX)chips="X68000 MDX";
   }
-
   lcd.setTextSize(1.5f);
   lcd.setTextColor(dir?CYAN:0x9FE7);
   String line=String(format)+(sizeinfo.length()?" "+sizeinfo:"");
@@ -314,6 +472,7 @@ static void browser_draw_info(int selection,bool load_artwork) {
   lcd.setTextColor(WHITE);
   while(chips.length()>0&&lcd.textWidth(chips)>87)chips.remove(chips.length()-1);
   lcd.drawString(chips,148,117);
+  return true;
 }
 
 void dispfiles(int offset, int chosen, bool start) {
@@ -372,36 +531,59 @@ int selectfile() {
     lcd.fillRect(0,27,240,108,BLACK);
     lcd.setTextSize(1.5f);
     lcd.setTextColor(YELLOW);
-    lcd.drawString("NO MUSIC FILES",7,45);
+    lcd.drawString(browser_async_busy()?"SCANNING FOLDER":"NO MUSIC FILES",7,45);
     lcd.setTextColor(WHITE);
     lcd.drawString("Put VGM/VGZ/MDX",7,67);
     lcd.drawString("on microSD",7,87);
     lcd.drawString("B: RESCAN",7,107);
   }
 
-  // Folder-local auto-play skips directories and wraps to the first track.
-  if(playall&&filenum>0) {
-    int next=sel;
-    for(int attempt=0;attempt<filenum;++attempt) {
-      next=(next+1)%filenum;
-      if(filelist[next].type==TYPE_VGM||filelist[next].type==TYPE_MDX) {
-        sel=next;
-        disp=(sel/DISPMAX)*DISPMAX;
-        dispfiles(disp,sel,true);
-        return sel;
-      }
-    }
-    playall=false;
-  }
+  // Folder auto-play must wait until the background SD scan has completed.
+  // Otherwise a folder containing only the immediately-known parent entry
+  // appears empty and silently clears playall before the songs arrive.
 
   while(1) {
     delay(10); // Keyboard polling must yield to the sound and DMA tasks.
+    if(browser_async_poll()) {
+      if(sel>=filenum)sel=filenum?filenum-1:0;
+      if(filenum>0) {
+        disp=(sel/DISPMAX)*DISPMAX;
+        if(!browser_help_visible) {
+          dispfiles(disp,sel,false);
+          artwork_loaded=false;
+          artwork_idle_since=millis();
+        }
+      } else if(!browser_async_busy() && !browser_help_visible) {
+        auto& lcd=M5Cardputer.Display;
+        lcd.fillRect(0,27,240,108,BLACK);
+        lcd.setTextSize(1.5f);lcd.setTextColor(YELLOW);
+        lcd.drawString("NO MUSIC FILES",7,45);
+        lcd.setTextColor(WHITE);lcd.drawString("B: RESCAN",7,78);
+      }
+    }
+    if(playall && !browser_async_busy()) {
+      bool found=false;
+      if(filenum>0) {
+        int next=sel;
+        for(int attempt=0;attempt<filenum;++attempt) {
+          next=(next+1)%filenum;
+          if(filelist[next].type==TYPE_VGM||filelist[next].type==TYPE_MDX) {
+            sel=next;
+            disp=(sel/DISPMAX)*DISPMAX;
+            dispfiles(disp,sel,true);
+            cardputer_artwork::cancel_async();
+            browser_async_cancel();
+            return sel;
+          }
+        }
+      }
+      if(!found)playall=false;
+    }
     M5Cardputer.update();
     if(!M5Cardputer.Keyboard.isChange()) {
       if(!browser_help_visible && !artwork_loaded && filenum>0 &&
           (uint32_t)(millis()-artwork_idle_since)>=130u) {
-        browser_draw_info(sel,true);
-        artwork_loaded=true;
+        artwork_loaded=browser_draw_info(sel,true);
       }
       continue;
     }
@@ -428,7 +610,15 @@ int selectfile() {
     if(filenum==0) {
       if(M5Cardputer.Keyboard.isKeyPressed('b')||
          M5Cardputer.Keyboard.isKeyPressed(0x60)||
-         M5Cardputer.Keyboard.isKeyPressed('\b'))return -1;
+         M5Cardputer.Keyboard.isKeyPressed('\b')) {
+        cardputer_artwork::cancel_async();
+        browser_async_cancel();
+        if(dirnum>0) {
+          --dirnum;snprintf((char*)cdir,PATHMAX,"%s",(char*)dirs[dirnum]);
+          sel=disp=0;
+        }
+        return -1;
+      }
       continue;
     }
 
@@ -443,6 +633,7 @@ int selectfile() {
       sel=sel+DISPMAX<filenum?sel+DISPMAX:filenum-1; moved=true;
     }
     if(moved) {
+      cardputer_artwork::cancel_async();
       artwork_loaded=false;
       artwork_idle_since=millis();
       disp=(sel/DISPMAX)*DISPMAX;
@@ -450,12 +641,16 @@ int selectfile() {
       continue;
     }
     if(M5Cardputer.Keyboard.isKeyPressed(' ')||state.enter) {
+      cardputer_artwork::cancel_async();
+      browser_async_cancel();
       playall=false;
       dispfiles(disp,sel,true);
       return sel;
     }
     if(M5Cardputer.Keyboard.isKeyPressed('a')&&
        (filelist[sel].type==TYPE_VGM||filelist[sel].type==TYPE_MDX)) {
+      cardputer_artwork::cancel_async();
+      browser_async_cancel();
       playall=true;
       loopflag=false;
       dispfiles(disp,sel,true);
@@ -463,7 +658,11 @@ int selectfile() {
     }
     if(M5Cardputer.Keyboard.isKeyPressed('b')||
        M5Cardputer.Keyboard.isKeyPressed(0x60)||
-       M5Cardputer.Keyboard.isKeyPressed('\b'))return -1;
+       M5Cardputer.Keyboard.isKeyPressed('\b')) {
+      cardputer_artwork::cancel_async();
+      browser_async_cancel();
+      return -1;
+    }
     if(M5Cardputer.Keyboard.isKeyPressed('=')) {
       int value=(int)M5.Speaker.getVolume()+20;
       M5.Speaker.setVolume(value>255?255:value);

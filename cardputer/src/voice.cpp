@@ -429,7 +429,11 @@ void disptitle(int stat, char *title) {
     lcd.setTextSize(2.0f);
     lcd.setTextColor(CYAN);
     lcd.drawString("vgmM5 R67", 5, 2);
+    // FIX8: visible running-image marker so a previous/incorrect app image
+    // cannot be mistaken for this build even if playback sounds unchanged.
     lcd.setTextSize(1.5f);
+    lcd.setTextColor(YELLOW);
+    lcd.drawString("FIX8", 138, 6);
     lcd.setTextColor(0x9FE7);
     lcd.drawString("M:HELP", 182, 6);
     lcd.drawLine(0, 26, 239, 26, 0x2C68);

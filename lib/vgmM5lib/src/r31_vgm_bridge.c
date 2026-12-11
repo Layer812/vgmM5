@@ -47,11 +47,17 @@ int32_t r31_vgm_bridge_next(r31_vgm_bridge *ctx) {
     if (!ctx || !ctx->running) return 0;
     /* BUILD2 paired PCM uses 27000 as its PCM scale.
      * Keep signed 32-bit mix domain; do not saturate pre-master. */
-    uint32_t nowkeys=effective_keys(&ctx->chip);
-    uint32_t masked=ctx->transient_retrigger_mask & nowkeys;
-    for (unsigned i=0;i<18;i++) if ((masked & (1u<<i)) && ctx->native.slot[i].key) {
-        ctx->native.slot[i].key=0;
-        ctx->recovered_retriggers++;
+    // FIX8: key state is read from 18 YM2413 slots only after
+    // multiple register writes in one VGM timestamp caused a retrigger.
+    // Normal 44.1kHz PCM frames have zero transient mask; previously
+    // every frame still executed the 18-slot key reconstruction loop.
+    if (ctx->transient_retrigger_mask) {
+        const uint32_t masked = ctx->transient_retrigger_mask &
+                                effective_keys(&ctx->chip);
+        for (unsigned i=0;i<18;i++) if ((masked & (1u<<i)) && ctx->native.slot[i].key) {
+            ctx->native.slot[i].key=0;
+            ctx->recovered_retriggers++;
+        }
     }
     ctx->transient_off_mask=ctx->transient_retrigger_mask=0;
 #if defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)

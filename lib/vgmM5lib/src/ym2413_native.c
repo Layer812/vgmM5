@@ -295,11 +295,31 @@ void r31_opll_native_init(r31_opll_native *p){
 int32_t r31_opll_native_tick_raw(const ym2413_core *s,r31_opll_native *p){
  if(!s||!p||!s->clock_hz||!s->sample_rate)return 0;
  if(!p->patches[0])r31_opll_native_refresh_patches(s,p);
- p->clock_accum+=s->clock_hz;
- uint64_t divisor=72ull*s->sample_rate;
- while(p->clock_accum>=divisor){
-   p->clock_accum-=divisor;
-   p->last_pcm=(int32_t)native_tick(s,p);
+#if defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)
+ /* FIX8: the Cardputer's 3.579545MHz OPLL / 44.1kHz output fits a
+  * 32-bit accumulator (divisor=3,175,200). This runs once per PCM
+  * sample: avoid emulated 64-bit comparison/subtraction on ESP32-S3.
+  * Extreme/custom VGM clocks keep the original 64-bit fallback. */
+ const uint64_t divisor64 = 72ull*s->sample_rate;
+ if (divisor64 <= UINT32_MAX &&
+     s->clock_hz <= UINT32_MAX - (uint32_t)divisor64 &&
+     p->clock_accum <= UINT32_MAX - s->clock_hz) {
+   const uint32_t div32=(uint32_t)divisor64;
+   uint32_t acc32=(uint32_t)p->clock_accum+s->clock_hz;
+   while(acc32>=div32){
+     acc32-=div32;
+     p->last_pcm=(int32_t)native_tick(s,p);
+   }
+   p->clock_accum=acc32;
+ } else
+#endif
+ {
+   p->clock_accum+=s->clock_hz;
+   uint64_t divisor=72ull*s->sample_rate;
+   while(p->clock_accum>=divisor){
+     p->clock_accum-=divisor;
+     p->last_pcm=(int32_t)native_tick(s,p);
+   }
  }
  p->samples++;
  return p->last_pcm;
