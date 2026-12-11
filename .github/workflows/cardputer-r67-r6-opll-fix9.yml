@@ -1,0 +1,91 @@
+name: Cardputer R67 FIX9 genuine R6 OPLL compatibility (NO FLASH)
+on:
+  push:
+    branches: [dev/cardputer-r67-r6-opll-compat-fix9-20261211]
+    paths:
+      - 'cardputer/**'
+      - 'lib/vgmM5lib/src/r31_vgm_bridge.c'
+      - 'lib/vgmM5lib/src/ym2413_native.c'
+      - 'lib/vgmM5lib/src/ym2413_eg.c'
+      - 'lib/vgmM5lib/src/ym2413_native.h'
+      - '.github/workflows/cardputer-r67-r6-opll-fix9.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cardputer-r67-r6-opll-fix9:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact R6 OPLL source and isolated routing
+        run: |
+          set -euxo pipefail
+          test "$(git hash-object cardputer/src/fm_engine.c)" = "8f3547155635766870d8ca990548481d24992e41"
+          python3 - <<'PY'
+          from pathlib import Path
+          c=Path('cardputer/src/vgm_engine.cpp').read_text()
+          f=Path('cardputer/src/filer.cpp').read_text()
+          w=Path('cardputer/src/r6_opll_compat.c').read_text()
+          p=Path('cardputer/platformio.ini').read_text()
+          a=Path('cardputer/src/cardputer_artwork.hpp').read_text()
+          assert '#include "fm_engine.c"' in w
+          assert 'r6_opll_compat_init' in w and 'r6_opll_compat_tick' in w
+          assert 'r6_opll_compat_write' in w
+          assert 'r6_opll_wrapper.write(0, reg, val);' in c
+          assert 'active_chips[active_chip_count++] = &r6_opll_wrapper;' in c
+          assert 'r6_opll_compat_init(actual_sample_rate,' in c
+          assert 'g_vgmm5lib_opll_active = false;' in c
+          assert '-<fm_engine.c>' in p
+          assert 'static void browse_worker(void*)' in f and 'cover_worker(void*)' in a
+          assert 'lcd.drawString("R6", 146, 6)' in Path('cardputer/src/voice.cpp').read_text()
+          print('PASS: exact R6 source SHA, isolated YM2413 core, FIX8 async UI retained')
+          PY
+      - name: Install pinned Cardputer toolchain
+        run: |
+          python3 -m pip install --disable-pip-version-check platformio 'click==8.1.8'
+          pio pkg install -d cardputer -e m5stack-cardputer
+      - name: Native Standard build
+        run: pio run -d cardputer -e m5stack-cardputer
+      - name: Save Standard firmware
+        run: |
+          mkdir -p cardputer/r6_opll_fix9_release
+          cp cardputer/.pio/build/m5stack-cardputer/firmware.bin cardputer/r6_opll_fix9_release/CARDPUTER_R67_R6_OPLL_FIX9_STANDARD.bin
+      - name: Native Classic build
+        run: pio run -d cardputer -e m5stack-cardputer-classic
+      - name: Save Classic + manifest; inspect firmware strings
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,json
+          d=Path('cardputer/r6_opll_fix9_release')
+          (d/'CARDPUTER_R67_R6_OPLL_FIX9_CLASSIC.bin').write_bytes(
+              Path('cardputer/.pio/build/m5stack-cardputer-classic/firmware.bin').read_bytes())
+          manifest={}
+          for f in d.glob('*.bin'):
+              b=f.read_bytes()
+              assert b[:1]==b'\xe9' and 250000<len(b)<0x5F0000
+              assert b'chainbuzz' not in b.lower(),f
+              manifest[f.name]={'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()}
+          assert len(manifest)==2
+          (d/'RESULT.json').write_text(json.dumps({
+             'title':'Cardputer R67 FIX9 original R6 OPLL YM2413 independent core, FIX8 async UI',
+             'flash':'NOT performed in CI',
+             'native_build':'PASS',
+             'board':'ESP32-S3 8MB',
+             'source_chainbuzz':'NOT FOUND by identifier and firmware string search',
+             'hardware_screen_latency':'NOT YET VERIFIED',
+          'fix8_ui':'Async 8-entry folder scan and RGB565 artwork worker; no SD I/O while keyboard navigates',
+          'sound_equivalence':'OLD R6 source exactly preserved; PCM intentionally differs from native R31; real hardware not tested',
+             'images':manifest},indent=2)+'\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CARDPUTER-R67-R6-OPLL-FIX9-ESP32S3-NOFLASH
+          path: cardputer/r6_opll_fix9_release/
+          retention-days: 14
