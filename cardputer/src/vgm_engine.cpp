@@ -801,6 +801,7 @@ bool vgm_engine_play(const char* filepath, bool use_sd) {
         // to preserved Cardputer R6. Only this chip is reverted.
         r6_opll_compat_init(actual_sample_rate,
                             vgm_ym2413_clock & 0x3FFFFFFFu);
+        Serial.println("[CARDPUTER FIX9] R6 ORIGINAL OPLL CODE ACTIVE");
         g_vgmm5lib_opll_active = false;
         active_chips[active_chip_count++] = &r6_opll_wrapper;
         active_channel_count += 9;
