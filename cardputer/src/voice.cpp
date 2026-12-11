@@ -433,7 +433,7 @@ void disptitle(int stat, char *title) {
     // cannot be mistaken for this build even if playback sounds unchanged.
     lcd.setTextSize(1.5f);
     lcd.setTextColor(YELLOW);
-    lcd.drawString("FIX8", 138, 6);
+    lcd.drawString("R6", 146, 6); // FIX9: visible genuine R6 YM2413 core
     lcd.setTextColor(0x9FE7);
     lcd.drawString("M:HELP", 182, 6);
     lcd.drawLine(0, 26, 239, 26, 0x2C68);
