@@ -1,0 +1,122 @@
+vgmM5 全機種開発引き継ぎ台帳 R1
+記録日: 2026-12-18 JST
+Git正本: https://github.com/Layer812/vgmM5
+対象: M5Stack AtomS3R (Echo)、M5Stack Cardputer、M5Stack CoreS3内蔵Speaker、CoreS3+Module Audio ES8388、M5Stack Tab5。共通VGM/VGZ/MDX音源、プレイヤーUI、SD/FFat、ビルド・配布も含む。
+このファイルと rule.txt / backlog.txt / source_manifest.txt は機種横断の引継ぎ記録。mainは現在の公開製品系であり、実機未合格のDraft PRと混同しないこと。
+
+========================================================================
+A. 最初に読むもの / 安全な開発再開
+========================================================================
+- 本ファイル handoff.txt、rule.txt、backlog.txt、source_manifest.txt を最初に読む。
+- 最新実装/成果物を確認するにはGitブランチ名だけでなくコミットSHAを固定する。branch HEADは以後変化し得る。
+- mainの基準（ドキュメント追記前）: a0a0f974dec0a6f673646512f2eafa2b5e51e602 (2026-12-18取得時点)。既存公開製品として保護。文書コミットによりmain HEADは進む。
+- 以下の機種別候補は全てGit上の実在コミット。ホスト検査／コンパイル成功だけでは実機成功を意味しない。ソースを再び収集する必要はない。
+- 2026-12-18 GitHub確認: mainに元から274 Git blob/計290 tree entry（ファームウェア、ヘッダ、CI、画像、historical ZIP等）。Cardputer FIX9ブランチは285 blob/301 entry。Git上で既に全機種の本番ソースと関連開発ソースを確認できた。branch ref一覧と各ソースblobはsource_manifest.txtへ。
+- 公開WebBurner/M5Burnerの配布BINはGitHubビルドと必ずしも同一ではない。配布名で実行版を推定しない。
+- 次の実装担当はまず担当機種の安全な基準を選び、全機種の差分をレビューし、Draft PRで独立させる。
+
+========================================================================
+B. ディレクトリと実行環境（それぞれ独立してビルド）
+========================================================================
+1) root: platformio.ini + src/
+   AtomS3R/Echo 環境: m5stack-atoms3（IS_ATOMS3、FFat、USBドライブ）。root src/ のvoice.cpp、vgm_engine.cpp、MDX/PCM/FM/SSG/PSG/SCC等が対応。
+   CoreS3 環境: m5stack-cores3（IS_CORES3）、root src/と lib/vgmM5lib 共有音源を利用。内蔵M5.Speaker と外付Module Audio ES8388の出力を持つ。
+   注意: root platformio.iniの従来m5stack-cardputer環境は新Cardputer R67の正本ではない（古いDB embed設定）。Cardputer R67は cardputer/platformio.ini を使う。
+2) cardputer/
+   独立PlatformIOプロジェクト。env m5stack-cardputer (Standard) / m5stack-cardputer-classic (C140 x8のみ)。
+   SD専用の240x135キーボード/ファイラ。cardputer/src/*.cにR6の旧FM/OPLLが歴史的に残るが、本番R67は同ファイルをbuild_src_filterで除外し、lib/vgmM5libを使用。FIX9は別のr6_opll_compat.cがR6源泉をインクルードし、YM2413だけを戻している。
+   ビルド: pio run -d cardputer -e m5stack-cardputer
+           pio run -d cardputer -e m5stack-cardputer-classic
+   M5Unifiedはピン止め commit 368ad60807161625aa65baad37a4a3af2a7eccea、M5GFXは commit 65c816a38386062d2c3dc47d41237a9083acbc75。Espressif32 6.13.0。
+3) tab5/firmware/
+   独立PlatformIOプロジェクト (ESP32-P4, esp32-p4-evboard、pioarduino 54.03.21)、源泉 tab5/firmware/src/。
+   build: pio run -d tab5/firmware -e tab5-r61-speaker-revert
+   注意: 環境名にr61が残るがmainでの実装はR67。古いtab5/BUILD_ONLY.mdやZIPは歴史資料であり現行ビルド源泉と混同しない。
+   Tab5 R67 PIN: M5Unified 0.2.28 / M5GFX 0.2.35相当の上記commit。Tab5専用パーティションCSV tab5/firmware/tab5_live_humanxdf_preserve_16MB.csv。
+4) lib/vgmM5lib/
+   Cardputer R67/CoreS3 R67で利用する共通FM/PCM/PSG/SSG/SCC、R31 YM2413ネイティブ/EG/bridge。Tab5の同名ファイルは別ツリー、旧R6と型/音色/遅延/初期化が異なる可能性あり。無条件コピー禁止。
+5) cores3/
+   CoreS3専用ヘッダ、混合/音声キュー/補正、ホストテスト、説明書等。
+6) .github/workflows/
+   mainの正式ビルド及び各試験ブランチに残る独立CI。native build PASSの根拠は該当Actions runとコミットSHAを併記する。
+
+========================================================================
+C. 機種別現在地（2026-12-18）
+========================================================================
+[AtomS3R / Atom Echo S3R]
+- root src + env m5stack-atoms3。ボタン単押し=Play/Stop、2連押し=Next、3連押し=Prev、起動時長押し=USB MSC。通常再生はFFat。
+- 機種資料: README.md / platformio.ini / src/voice.cpp。
+- USB MSC: 実機で旧R6/FIX2のWindowsドライブが一瞬出て消える報告あり。PR #18「FIX3」がArduino2.0.17のsetup前USB.begin自動呼出しとの競合を修正、CDC/MSC手動初期化に変更したが実機のWindowsドライブ持続／読み書き確認は未報告。
+- 開発基準: stable/atom-echo-s3r-pre-r6-20261026 (SHA 0f311eb3a2a2fa690a9665cb2f8025c61c622970) または主版main。USB FIX3候補: dev/atom-echo-s3r-r6-unified028-usb-20261026 (SHA 0715412a2b2036a5714b31c1a21526405ffec23c)。PR #18 Draft。
+- 次: USB認識の起動順、MSC容量、Windows再接続、実ファイル読み書き、USBモードと音声モードの排他、既存FFatデータ保護を実機合格させる。コードのホスト検証をハード成功に転記しない。
+
+[Cardputer / ESP32-S3]
+- main R67正式ソースはmicroSD専用。SDファイラ、5行+カバー、VGM/VGZ、MDX/PDX、Standard/Classic C140。オンラインDBやWi-Fi接続は正式UIから省かれた。
+- 確認済みユーザー報告: 独立YM2413 R31採用後、YM2413＋AY実曲「01 Opening」で遅い、ノイズ、音切れ。FIX7を適用しても音に変化なし。画面ファイラーもフォルダ移動で止まるような操作感。
+- FIX1(#73): float化、FIX2(#74): double除去、FIX3(#75): mono speaker振幅二重・無音キュー・GD3誤判定、FIX4(#76): 4件画像キャッシュ/130ms遅延、FIX5(#77): YM2413が古いchip_typeでYM2151と誤認される周期sleepを修正、FIX6(#78): 初期300ms/200ms無音とPCM倍率、FIX7(#79): AY音量＆Speaker送信連続化。それでもユーザー実機ではFIX7音質改善なし。
+- FIX8(#80): 8件ずつCore0低優先度SD一覧、画像独立デコード、ファイラー非同期化；YM2413 18slotキー再確認削減、32bit accumulator、安全DC高速化。ESP32-S3 Standard/Classic native build PASS、ファイラーの実機操作感は未確認。基準SHA 2142c435241ea7b0d47f2047bac4b277cd3194b2。ブランチ dev/cardputer-r67-audio-filer-async-fix8-20261210。
+- FIX9(#81): YM2413のみ本物のCardputer R6旧fm_engine.c(元blob 8f3547155635766870d8ca990548481d24992e41)に戻す独立A/B比較。VGM opcode 0x51/毎frame FM tickをr6_opll_compat.cへ。AY、MDX、FIFO、非同期ファイラーはFIX8継承。ブラウザにR6表示。Standard/Classic native build PASS: https://github.com/Layer812/vgmM5/actions/runs/48685702125 。実機音質の合否は未報告。ブランチ dev/cardputer-r67-r6-opll-compat-fix9-20261211 / SHA 7c665e29450085b99dc372ea1567449f0ae80d92。PR #81 Draft。mainへ未統合。
+- 旧R6保護: stable/cardputer-r6-unified028-20261026 SHA cb1c77d5d59a38adcf7f10564c2b23eaab3a5dfe。固定commit SHAを使う。FIX9成功を予想で確定しない。
+- 実曲の65.2s WAVホストレンダリングが良音でも、実機の送信キュー/スピーカーを証明しない。「全サンプル一致」の古いレポートは実機出力完全一致の証拠ではなく、独立オフライン経路で検査差異があった。音声経路とホスト出力を混同しない。
+- ファイラーはユーザーが要求: キー操作を待たせず、読込不足の一覧・サムネイルは後から表示。同期したSD openNextFile/22画像候補デコードをUI内で実行しない。
+- 次: FIX9実機比較 vs FIX8。旧R6で改善するならR31/音源負荷、新旧同じならring/Speaker/I2S/実行バイナリ等を重点切分け。実曲再生時のピーク生成時間（512frame/11.61ms期限）、ring empty edge、DMA使用/出力差を最小限観測。必要なら次段の非同期音声供給改修。非同期ファイラーの表示・キー連打・フォルダ切替を実機で確認。旧R6/新R31は両方Gitに保存し片方を消さない。
+
+[CoreS3 / 内蔵Speaker、外付Module Audio ES8388]
+- root src + env m5stack-cores3 / lib/vgmM5lib。主版mainはR67正式ソース（PR #60統合）。内蔵Speaker、Module Audioは同一再生エンジンだが出力ドライバ/音量経路は別。Module AudioのDIPはBに設定。
+- 最も厳しい既知実曲: Dragon Saber Opening 1（YM2151＋C140、100s、C140最大22同時voice）。実機CoreS3+Module Audioで速度は正常な場合もPCM欠落・ノイズが残った。
+- PR #44/45実機ログ: 512frame@44.1kの期限は約11,610us、最大生成14,175us、deadline超過600回以上、software ring=0、I2S shortWrite/error=0。DMA容量や音量調整だけで解決していない。「リングの空き」とハードDMA不足の関係は実機で区別する。
+- PR #55 VGM DRAM先読み、#57 IRAM parser、#49 adaptive C140声音削減、#51固定16 voice は実機改善せずHOLD/非推奨。無条件に採用しない。#56 Module Audio ES8388のI2C宛先と音量更新の修正が実装基準。#59 refillを1blockずつ平準化、#60 partial i2s_write時の残りバイト保持を実装したDraft候補。
+- PR #56 基準 dev/cores3-r67-pr56-es8388-volume-repair-20261105 SHA 74256a2b85a291591bbb79a86da06f97501dc51c。PR #58: dev/cores3-r67-pr59-smooth-dma-refill-20261106 SHA ef34d41071c3188b1de81eae89a2056ab6cf80b1。PR #59: dev/cores3-r67-pr60-i2s-partial-write-ownership-20261106 SHA 9b4f698cd647cad4027e1dcd3d4c10900e0c6084。全てmainとは別のDraft。PR番号と開発段階数字PR60を混同しない。
+- 次: 本番mainへの未統合パッチの一括取り込みをせず、Module Audio音量と同曲dropoutの実機確認を分ける。short-write byte単位所有権、producer wake、実時間負荷、ring/DMAを検証。内蔵Speaker側は同音源の別出力回帰を必須とする。C140の22 voicesを勝手に16/8へ減らして合格扱いしない。
+
+[Tab5 / ESP32-P4]
+- tab5/firmware/。mainにR67正式統合（PR #24）。R66-Aで無音フレームへ±1 LSB PCMを出す方法は実機で「プチプチノイズ完全消失」報告あり。R66-Bの2msクロスフェードは激しいノイズのため却下。R62-R65 AY/SCC、C140、C352、MSM6258、ミキサー/曲末尾修正を含む。
+- R67 CI: https://github.com/Layer812/vgmM5/actions/runs/41661806444 でESP32-P4ネイティブビルド・回帰PASS。R67の**同じBINそのもの**の実機書込みは別途未確認。R66-Aと同等音声論理の実機証拠をR67へ過剰に拡張しない。R67 firmware.bin 870,192B SHA256 ba26ef34a3eb9f9565c8a7e9e7159beef252d61eafbaa70d1dfc81abbe7607d8。
+- mainソースにあるレイアウトをNuttX SIMPLE_BOOT稼動機にそのまま書いてはいけない。NuttXは0x2000から0x10000以降まで使用する場合があり、ESP-IDF R68 APP-only 0x10000はOS破壊の危険。
+- R68 MP3/FLACマイクロSDストリーミング: PR #72 Draft、dev/tab5-r68-mp3-flac-playback-20261123 SHA 5847fc04a3399016357f36676d70610bc7f9326d。Decoder Core0→PCM 512frameリング、ID3未対応、8-48kHz 1/2ch、MP3/FLAC、VGM/MDXとの排他。CI R68ネイティブPASS、R68の実機音/画面/切替は未確認。
+- 特にTab5 R68に対してNuttXファームウェアのバージョンを誤認し、既存パーティションへ直接APP-onlyを書き込まない。PR #72記載の単一個体の全16MiB退避/復帰・特殊ブート互換は調査課題であり、単純な常用更新手順ではない。
+- 次: R67保護・実曲連続再生とタッチ表示維持。R68はNuttX併存の安全な起動/書き込み分離案を先に確立し、MP3/FLACの曲末尾、サンプルレート変換、データ先読み、VGM/MDX非回帰を実機で確認する。userは必須でない診断ラン/バックアップ強要を望まないが、NuttX破壊が懸念されるフラッシュ操作だけは事前に正しい起動領域の確認が必須。
+
+[共通ソース / 互換性]
+- lib/vgmM5lib/src/*.cとroot src、cardputer/src、tab5/firmware/srcに多数の同名ファイル。これらは世代違い。先に#includeとPlatformIO build_src_filterを確認する。
+- FM: YM2151, YM2612, YM2203, YM2608/2610, YM3812, YM2413。PCM: SegaPCM, MSM6258, OKIM6295, C140, C352。その他 SN76489 PSG, AY SSG, SCC/SCC+。
+- VGMコマンド / waitSamples / 44.1kHzの時刻、チップ clock、YM2413 patch/rhythm、PCMループ、L/Rとmono、CC/softLimiter、出力FIFO、I2S/DMAは分離して議論する。ホストPCMはスピーカーのアナログ問題を証明しない。
+- MDX/PDXソースと音声バッファ共有があるため、VGMだけ見てスピーカーキューの所有権を変えてはならない。
+- 外部ライブラリM5Unified, M5GFX, pioarduino, zlib/Puff, Misaki Font, mdxtools/MAME/ymfmの権利と参照を維持し、楽曲データ等を無断同梱しない。
+
+========================================================================
+D. ビルド／CI／配布を引き継ぐとき
+========================================================================
+- ソースを取得: git clone https://github.com/Layer812/vgmM5.git
+- 公開本番: git switch main
+- 比較版: git switch dev/cardputer-r67-r6-opll-compat-fix9-20261211
+- 必要なら git checkout <上記の固定SHA> で再現。GitHub URL、SHA、対象機種、toolchain/依存、結果をセットで記録する。
+- AtomS3R: pio run -e m5stack-atoms3 (root)
+- CoreS3: pio run -e m5stack-cores3 (root)
+- Cardputer Standard/Classic: pio run -d cardputer -e m5stack-cardputer / m5stack-cardputer-classic
+- Tab5: pio run -d tab5/firmware -e tab5-r61-speaker-revert（名前は歴史由来、ソース内容を確認）
+- 必要な依存のネット取得/システム構成は各PlatformIOに従う。CI成功の過去バージョンも含めて再現性を確認する。Github Actions実行でuser実機に書き込んだことにはならない。
+- 新しいBINを配布する前に、対象チップ、実際のパーティション配置、実行中OS、BINの長さ、SHA256、書込領域、readback、手動リセット方針を確認。全flash消去はしない。先に実装・ネイティブビルド・成果物を揃える。
+- 外部ツールによる編集はrule.txt/backlog.txtの現状・責任区分を尊重する。変更後に状態を必ず追記する。
+
+========================================================================
+E. 絶対に成功と書かない項目
+========================================================================
+- CardputerのYM2413＋AYのFIX7/FIX8/FIX9の実機音質（FIX7は「変化なし」とユーザー報告。FIX9は新R6比較版、実機未報告）。
+- Cardputer FIX8/FIX9の非同期ファイラーの実機操作感。
+- CoreS3 Dragon Saber C140 22voiceの持続リアルタイム再生、PR #57/#55の改善（ユーザー未改善を報告）。
+- Atom Echo S3R USB MSC FIX3のWindowsでの持続認識と読書き。
+- Tab5 R68 MP3/FLACの物理音声及びNuttX起動機への安全な通常APP-only適用。
+- WebBurner/M5Burner配信BINとGitHubの各CIビルドBINの同一性。
+- 公開READMEの「対応済」は機能実装・公開状態であり、すべての楽曲や機種の音質実機合格を意味しない。
+
+========================================================================
+F. この記録の更新方法
+========================================================================
+1. 担当は次のバックログIDを選ぶ。GitHubブランチと基準SHAを固定する。
+2. 何を変更したか、ビルド手順/結果、実機聴感/操作結果、破損/デグレード、次の課題をbacklog.txtのIDに追記する。
+3. 変更範囲が機種別/共有どちらかを明記。stable/mainを壊さず必要なDraft PRを残す。
+4. handoff.txtの機種別状態、source_manifest.txtの参照/ソース一覧を更新（旧SHAを消さず保護）。rule.txtは方針変更時のみユーザー合意で編集する。
+5. 旧版が良かったこと、失敗した版、実機が未確認の版を明確に区別。PRの数で実装成功と判断しない。
+
+詳細な実施順は backlog.txt。ソース一覧・全ブランチ固定SHAは source_manifest.txt。作業規約は rule.txt。
