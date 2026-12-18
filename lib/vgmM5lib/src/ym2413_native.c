@@ -144,8 +144,18 @@ static int16_t slot_output(const ym2413_core *s, r31_opll_native *p,const uint8_
     * Preserve STRICT and smooth mute-edge behavior; no clock/pitch changes. */
    if(reference_amp>0.0 &&
       (e->amplitude_previous != e->amplitude_target || smooth_mute_edge)){
+#if defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)
+     // Cardputer ESP32-S3 has hardware single-precision but emulates double.
+     // Preserve SMOOTH envelope interpolation; use float arithmetic in this
+     // 50kHz hot path instead of software double division/multiplication.
+     const float interp = (float)e->amplitude_previous * 0.5f
+                        + (float)e->amplitude_target * 0.5f;
+     const float reference = (float)reference_amp;
+     int32_t v = (int32_t)lrintf((float)output * (interp / reference));
+#else
      double interp=opll_eg_smooth_view(e,0.5);
      int32_t v=(int32_t)lrint((double)output*(interp/reference_amp));
+#endif
      if(v>32767)v=32767;
      if(v< -32768)v=-32768;
      output=(int16_t)v;
