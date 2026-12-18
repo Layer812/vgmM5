@@ -16,6 +16,12 @@ data/
 *.py
 test*.c
 *.txt
+# Keep the multi-device handoff and archive notes visible to Git clients.
+!rule.txt
+!handoff.txt
+!backlog.txt
+!source_manifest.txt
+!archive/project-upload-20260730/README.txt
 mame_segapcm.cpp
 segapcm.cpp
 GEMINI.md
