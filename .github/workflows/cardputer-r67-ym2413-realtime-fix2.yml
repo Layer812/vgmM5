@@ -1,0 +1,150 @@
+name: Cardputer R67 YM2413 realtime FIX2 (NO FLASH)
+on:
+  push:
+    branches: [dev/cardputer-r67-ym2413-realtime-fix2-20261208]
+    paths:
+      - 'cardputer/**'
+      - 'lib/vgmM5lib/src/r31_vgm_bridge.c'
+      - 'lib/vgmM5lib/src/ym2413_native.c'
+      - 'lib/vgmM5lib/src/ym2413_core.c'
+      - 'lib/vgmM5lib/src/ym2413_core.h'
+      - 'lib/vgmM5lib/src/fm_engine.c'
+      - 'lib/vgmM5lib/src/psg_engine.c'
+      - 'lib/vgmM5lib/src/ssg_engine.c'
+      - 'lib/vgmM5lib/src/ym2413_eg.c'
+      - 'lib/vgmM5lib/src/ym2413_eg.h'
+      - '.github/workflows/cardputer-r67-ym2413-realtime-fix2.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host-opll:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare baseline vs ESP32-S3 fast YM2413 SMOOTH samples
+        run: |
+          set -euxo pipefail
+          mkdir -p cardputer/realtime_r67_fix2
+          for mode in BASE FAST; do
+            extra=""
+            if [ "$mode" = FAST ]; then extra="-DVGMM5_CARDPUTER_OPLL_FAST_FLOAT=1"; fi
+            gcc -std=gnu11 -O2 -Wall -Wextra $extra \
+              -Ilib/vgmM5lib/src \
+              cardputer/tools/r67_opll_rt_host.c \
+              lib/vgmM5lib/src/r31_vgm_bridge.c \
+              lib/vgmM5lib/src/ym2413_core.c \
+              lib/vgmM5lib/src/ym2413_native.c \
+              lib/vgmM5lib/src/ym2413_eg.c \
+              -lm -o "/tmp/opll_$mode"
+            "/tmp/opll_$mode" "cardputer/realtime_r67_fix2/$mode.raw"
+          done
+          python3 - <<'PY'
+          import array,math,sys
+          from pathlib import Path
+          d=Path('cardputer/realtime_r67_fix2')
+          a=array.array('i'); b=array.array('i')
+          a.frombytes((d/'BASE.raw').read_bytes())
+          b.frombytes((d/'FAST.raw').read_bytes())
+          assert len(a)==len(b)==44100
+          diffs=[abs(x-y) for x,y in zip(a,b)]
+          maxdiff=max(diffs)
+          rms=math.sqrt(sum(x*x for x in diffs)/len(diffs))
+          print('YM2413 baseline vs Cardputer fast: frames',len(a),
+                'max_difference',maxdiff,'rms_difference',rms)
+          assert any(a) and any(b), 'OPLL emitted silence'
+          assert maxdiff<=8 and rms<=0.70, 'Unacceptable PCM regression'
+          (d/'HOST_COMPARISON.txt').write_text(
+              f'YM2413 baseline/fast 44100 frames / 44.1kHz SMOOTH\nmax PCM delta={maxdiff}\nrms delta={rms:.6f}\nPASS\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cardputer-R67-OPLL-PCM-Baseline-vs-Fast-host-NOFLASH
+          path: cardputer/realtime_r67_fix2/
+          retention-days: 14
+  esp32s3-build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Guard Cardputer-only flag and original sound core preservation
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          c=Path('cardputer/platformio.ini').read_text()
+          assert 'VGMM5_CARDPUTER_OPLL_FAST_FLOAT=1' in c
+          assert 'board_build.partitions = partitions.csv' in c
+          assert 'symlink://../lib/vgmM5lib' in c
+          b=Path('lib/vgmM5lib/src/r31_vgm_bridge.c').read_text()
+          n=Path('lib/vgmM5lib/src/ym2413_native.c').read_text()
+          assert 'lrint((double)pcm * 27000.0)' in b
+          assert 'opll_eg_smooth_view(e,0.5)' in n
+          print('PASS: Cardputer-only hot path; CoreS3 and Tab5 historical paths untouched')
+          PY
+      - name: Install pinned Cardputer PlatformIO and M5 libraries
+        run: |
+          python3 -m pip install --disable-pip-version-check platformio 'click==8.1.8'
+          pio pkg install -d cardputer -e m5stack-cardputer
+      - name: Compile R67 Standard with Cardputer YM2413 realtime hot path
+        run: pio run -d cardputer -e m5stack-cardputer
+      - name: Preserve R67 Standard
+        run: |
+          mkdir -p cardputer/realtime_r67_fix2
+          cp cardputer/.pio/build/m5stack-cardputer/firmware.bin cardputer/realtime_r67_fix2/CARDPUTER_R67_YM2413_RT_FIX2_STANDARD.bin
+      - name: Compile R67 Classic (C140 only 8x; same YM2413 fix)
+        run: pio run -d cardputer -e m5stack-cardputer-classic
+      - name: Reject software double dependencies in all owned Cardputer audio objects
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess,re
+          build=Path('cardputer/.pio/build/m5stack-cardputer-classic')
+          objects=sorted(p for p in build.rglob('*.o') if 'vgmM5lib' in str(p))
+          assert len(objects)>=9, f'Unable to audit linked vgmM5lib objects: {len(objects)}'
+          bins=list(Path.home().glob('.platformio/packages/toolchain-xtensa-esp32s3/bin/*-nm'))
+          assert bins, 'Missing toolchain nm'
+          nm=str(bins[0])
+          forbidden=re.compile(r'(^|[ _])(__[a-z0-9_]*df[0-9a-z_]*|pow|fmod|lrint|strtod)(?:$|@)',re.I)
+          problems=[]
+          for o in objects:
+              out=subprocess.check_output([nm,'-u',str(o)],text=True)
+              for symbol in out.splitlines():
+                  name=symbol.split()[-1] if symbol.split() else ''
+                  if forbidden.search(name) and not name.endswith(('powf','fmodf','lrintf')):
+                      problems.append((str(o),name))
+          assert not problems, f'Unexpected DOUBLE symbols from Cardputer audio sources: {problems}'
+          print('PASS OWNED AUDIO DOUBLE-FREE object references:',len(objects))
+          PY
+      - name: Preserve R67 Classic, image hashes, regression notes
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,json
+          d=Path('cardputer/realtime_r67_fix2')
+          d.mkdir(exist_ok=True)
+          classic=Path('cardputer/.pio/build/m5stack-cardputer-classic/firmware.bin')
+          (d/'CARDPUTER_R67_YM2413_RT_FIX2_CLASSIC.bin').write_bytes(classic.read_bytes())
+          files=['CARDPUTER_R67_YM2413_RT_FIX2_STANDARD.bin',
+                 'CARDPUTER_R67_YM2413_RT_FIX2_CLASSIC.bin']
+          images={}
+          for name in files:
+              b=(d/name).read_bytes()
+              assert 250000<len(b)<0x5F0000 and b[:1]==b'\xe9'
+              images[name]={'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()}
+          (d/'RESULT.json').write_text(json.dumps({
+             'title':'Cardputer R67 YM2413 realtime FIX2',
+             'flash':'NEVER performed by CI', 'native_build':'PASS',
+             'board':'ESP32-S3', 'partition':'existing R67 APP-only @0x10000',
+             'perf':'needs physical listening verification',
+             'source':'Cardputer-only float/integer across YM2413 FM PSG AY; clocks unchanged',
+             'images':images},indent=2)+'\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CARDPUTER-R67-YM2413-RT-FIX2-ESP32S3-NATIVE-NOFLASH
+          path: cardputer/realtime_r67_fix2/
+          retention-days: 14

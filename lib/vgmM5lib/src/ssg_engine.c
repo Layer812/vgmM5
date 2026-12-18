@@ -16,11 +16,19 @@ void ssg_engine_init(SSGSoundEngine *engine, uint32_t sample_rate, uint32_t cloc
     engine->rng = 1; // ノイズ用LFSR初期値
 
     // ボリュームテーブル作成 (対数カーブ)
+#if defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)
+    const float MAX_VOL = 12000.0f;
+    for (int i = 0; i < 16; i++) {
+        if (i == 0) engine->vol_table[i] = 0;
+        else engine->vol_table[i] = (int32_t)(MAX_VOL * powf(10.0f, (i - 15) * 3.0f / 20.0f));
+    }
+#else
     const double MAX_VOL = 12000.0;
     for (int i = 0; i < 16; i++) {
         if (i == 0) engine->vol_table[i] = 0;
         else engine->vol_table[i] = (int32_t)(MAX_VOL * pow(10.0, (i - 15) * 3.0 / 20.0));
     }
+#endif
 }
 
 void ssg_engine_write(SSGSoundEngine *engine, uint8_t reg, uint8_t val) {
