@@ -1,0 +1,552 @@
+vgmM5 全機種Gitソース台帳 / SOURCE_MANIFEST R1
+取得日: 2026-12-18 JST
+repo: https://github.com/Layer812/vgmM5
+用途: 全機種のソース/画像/ビルド設定/CI/歴史資料のGit掲載を確認し、別開発ツールが同じ内容をcheckoutできるようにする。
+Gitが真のソース本体。以下はファイル名とGit blob SHA/ブランチ先端コミットSHAの索引。GitHubに未提出のPC上のソースはこの台帳には含めない。
+更新注意: このファイル自体をコミットする前のmainを列挙したため、source_manifest.txt自身のblobは自己参照を避けて載せない。今後の変更ではgit ls-tree -r HEADまたはGitHub git/trees APIで更新する。
+ルール: mainを公開基準として保護し、Draftブランチの技術試験版を無断でmainへmergeしない。branch HEADは動くため固定SHAにcheckoutすること。テストが通っても実機音質の合格ではない。
+main (manifest作成直前): 8aa1297014ba3219ab3b2083f010b680f25dcb63
+main blobs: 286 / tree total: 304 / truncated=false
+tracked local historical uploads: archive/project-upload-20260730/ （8つの独自旧ソースを追加、既存Gitに同一blobがあった13ファイルはそのまま参照）
+
+=== 1. main に存在する全tracked Git blobs: mode / git blob SHA / relative path ===
+100644 e2f1415315445a3795adb3f1b00c63c5b4cea806 .git_diff_fm_engine.patch
+100644 31c29e85e3e6d7a1f61e35c11f81c17d55f6902c .github/workflows/cardputer-build.yml
+100644 b787bae7f2c154d9ce3f884d945cb0e8db1bbd9f .github/workflows/cardputer-r67-production-native.yml
+100644 610508c192f7079735577e167d03266c99292fb4 .github/workflows/cores3-module-audio-028-native.yml
+100644 f19d00e69f0dfb12e7107c55c5cae8f16446079f .github/workflows/cores3-module-audio-r6-fm-native.yml
+100644 ea7615680d80ef1922411109ed4f03bde29939dd .github/workflows/tab5-m5unified028-native.yml
+100644 f93083a9b7946b46c90b784b29cc1be69bf0f1aa .github/workflows/tab5-r62-fidelity-native.yml
+100644 56597d5cf696be01460fe1ef956934428e9da446 .github/workflows/tab5-r63-c352-native.yml
+100644 f0a0e284fcf6a8cdf064200c49a4013c1265a53d .github/workflows/tab5-r64-msm6258-native.yml
+100644 51d30872ee9758902c0c811bab6ee3064cd77a8f .github/workflows/tab5-r65-output-tail-native.yml
+100644 556f8d7d88be152fa084c61b44c1e6189c3ac350 .github/workflows/tab5-r67-silence-native.yml
+100644 076404b3f55970ad61479a5e74b578e387436cbe .github/workflows/tab5-ym2151-keyon-fix.yml
+100644 e8384d9298a64a44e912ac7c132255d24e604f9a .gitignore
+100644 080e70d08b9811fa743afe5094658dba0ed6b7c2 .vscode/extensions.json
+100644 1ad81622562d42b99793b526d575077d49b6fa84 archive/project-upload-20260730/filer.cpp
+100644 c2120c10b9251b2147ce955592f35b96f2e407cb archive/project-upload-20260730/fm_engine.c
+100644 9fc93a52f34a416fa28c8b7c3de1abbbf6966f74 archive/project-upload-20260730/mdx_engine.cpp
+100644 6546c7eecb276e6cc55022feead65826a229b165 archive/project-upload-20260730/pcm_engine.c
+100644 ef61d534f0061e6ace0a3a9e00a3ffe0c4db01a8 archive/project-upload-20260730/platformio.ini
+100644 1992383856b3c94042381591c9b6554c5ad7806f archive/project-upload-20260730/README.txt
+100644 e3228a0d88e1040dd5660c0db4c4dd32ff45269f archive/project-upload-20260730/scc_engine.c
+100644 f71aee047d1b712d3acf9c7bb8f3207652224ea3 archive/project-upload-20260730/ssg_engine.c
+100644 c1b68d89339670ebc4712594570a3b0f9794f600 archive/project-upload-20260730/vgm_engine.h
+100644 71d08cb6fbcc58755df8f1621b99dd6caef48847 auto.png
+100644 a446a4ce62b6fc787086ba09c5d5edeaf0cbfc76 back.png
+100644 74973bad0d59b7520af25df5475e8eba677e595d backlog.txt
+100644 2ada47be3f1ad632ccd323d176603a901d295e03 cardputer/.gitignore
+100644 72600e4cf520d39bde30047396284c34b1acf155 cardputer/BUILD_STATUS.md
+100644 15d01c155433f30d9fb83169b9e39c1bb65f3bad cardputer/partitions.csv
+100644 9ab9df7c1b749f935ddb8d8abbf4c44d019d3435 cardputer/platformio.ini
+100644 67ccfdfc2510ef80036cb89372ca64d12ea2878d cardputer/README.md
+100644 8819c779d9639e85cd2e3d5d865c4a728e747839 cardputer/RUN_THIS_CARDPUTER_BUILD_ONLY.cmd
+100644 31a888166a7bf93dcd4c250bb9140f752994cbdf cardputer/RUN_THIS_CARDPUTER_R67_BUILD_ONLY.cmd
+100644 39270a7980ba08ee9eb3d72dddd39824acc23117 cardputer/RUN_THIS_CARDPUTER_R67_CLASSIC_BUILD_ONLY.cmd
+100644 b169fb7c5450f9f8fa8d9025a7e401e0a0b52acd cardputer/SAFETY_PATCH_LOCK.json
+100644 10c3756f3d18eec36b9d77fc128caa632da5dc1a cardputer/SOURCE_LOCK.json
+100644 45f5a878878dcca14211dc54b0f3433cd875b43f cardputer/src/adpcm.c
+100644 057aba5a32df1c4272ca2c58f29b4519a9d95063 cardputer/src/adpcm.h
+100644 a61ab3036e1044af7c62f56fd2a0627e4c50139b cardputer/src/cache_manager.hpp
+100644 655fac3b512bc1f5b0451b45ac9ef3ebd2fbca9f cardputer/src/cardputer_artwork.hpp
+100644 f73124ccf1aa8856747913ed73f7e7cf27c2070f cardputer/src/cardputer_audio_balance.hpp
+100644 a393cd0010004fa932b6e6b06c3dd997aec5da32 cardputer/src/cloud_db.hpp
+100644 b46c4da0836d801c0a8559c942f685ab86e1dd6f cardputer/src/composer_sort.hpp
+100644 d00913efa29ad47a795b08bf1dc9986d060e8963 cardputer/src/filer.cpp
+100644 90371b24858d12e49f0544b6cf88caaa31391359 cardputer/src/filer.hpp
+100644 8f3547155635766870d8ca990548481d24992e41 cardputer/src/fm_engine.c
+100644 59a723e9dab85a9c3b4758db6b5dd3aa13eff942 cardputer/src/fm_engine.h
+100644 71557e47b304ed52f296540b3b06d5e1e767e806 cardputer/src/lzx.c
+100644 5395ee3eebe67e1a0e2395b9a422e4d694b9ef90 cardputer/src/lzx.h
+100644 ebf03483b80557d90b7e222b9cd9e56bc1c0d4b7 cardputer/src/mamedef.h
+100644 ac4687716e41be4cb2344b07cd0cb4883f00b2da cardputer/src/mdx_adpcm.c
+100644 1087d2efc2b1823c878de5754e1e52df0a484783 cardputer/src/mdx_adpcm.h
+100644 ee7ded6e54c3e9caf0755d9cf41576b73a9bc8b9 cardputer/src/mdx_driver.c
+100644 3e77c911095e7624c2158482ea28210c87947efa cardputer/src/mdx_driver.h
+100644 b65ff1e8f136867d79cc68b2ff022ee5de4b27fd cardputer/src/mdx_engine.cpp
+100644 929004bb703b2606254530c87bad47959346a193 cardputer/src/mdx_engine.hpp
+100644 f4df6b1990581a485040e693c58ca98e35ddbeea cardputer/src/mdx_fm.c
+100644 38d458a4c104f4230a3ae524fa35f0c8e38d79bb cardputer/src/mdx_fm.h
+100644 4fc6e80154a13a1ebdf6433228b8b6cc7de5f9d3 cardputer/src/mdx_timer.c
+100644 90f837b66b03b3d2d8ea338d975ea3ecbb60e627 cardputer/src/mdx_timer.h
+100644 e2fe1df09898b72af7eb086c9b05d76453d30835 cardputer/src/mdx.c
+100644 f47314046a8c18d88d7769e7189bb5332c884a01 cardputer/src/mdx.h
+100644 3e4dc189423f4052e8f17789c954edbb6c59e735 cardputer/src/misakiSJIS.cpp
+100644 80555d215cba8808c2e9ad3735d5b5fdec2ec539 cardputer/src/misakiSJIS.h
+100644 fdfc28982282a6c82a4ff05e43b7b7451c17f52f cardputer/src/misakiSJISFontData.h
+100644 27d352697c87969e6378aa12db0d2a8aa8469eac cardputer/src/pcm_engine.c
+100644 8a2548ca4b8612b777d51c1ee7bbea68bf9b3ee8 cardputer/src/pcm_engine.h
+100644 02b5e6e9233d5eecd9f2506cafbcab35ae2042ba cardputer/src/pdx.h
+100644 c2930e1160b9bd05c65d37f9dd9db466596a4ff8 cardputer/src/psg_engine.c
+100644 a1a0a181d5b6bc8cd5bc58f5c451f0000869df9e cardputer/src/psg_engine.h
+100644 005a1c17abe4fb6d7f1ca810194dde160d4e0dcb cardputer/src/puff.cpp
+100644 e3228a0d88e1040dd5660c0db4c4dd32ff45269f cardputer/src/scc_engine.c
+100644 5f1511fe3ade9d4bf3de0020bc1a03cdf01e9cfc cardputer/src/scc_engine.h
+100644 c6c3c9f81ed50ee481f40a8bf18cd979a5366083 cardputer/src/sjis2utf8.h
+100644 d4cca70be29e9ad739db6831afdba57d58d599c3 cardputer/src/sound_safe_math.h
+100644 d32d6de5fe4b05377077b24750d3ff5a3c468307 cardputer/src/ssg_engine.c
+100644 29fded7a21728af1fa092a588b94f66febb59f61 cardputer/src/ssg_engine.h
+100644 bdac196f38caf8d296f15f858c870f9c72b5a8d0 cardputer/src/tools.c
+100644 f51b11dfc1641a314229b20081f51426bf8af076 cardputer/src/tools.h
+100644 463a36a45604ae1d7b8ce41eed028936ae9f17de cardputer/src/trust_anchors.h
+100644 3cbca05c99284ef602edd0c1daf731c9676edb00 cardputer/src/vgm_engine.cpp
+100644 91e89e25a4f3eb3134694080dd2468dfe310940c cardputer/src/vgm_engine.h
+100644 388495dd6ae707c2ba4f32369f6cf3e712ff17f7 cardputer/src/voice.cpp
+100644 7f6d692e42288ac78c474e13b90a06c1be5f842a cardputer/src/wifi_manager.hpp
+100644 8603f664380cc1f716d0f065318db1c0bb32581a cardputer/tools/build_only.py
+100644 96c291de9bbc5f743c4f5fc1dc704d39e89b154c cardputer/tools/build_r67.py
+100644 ebe30ccd638054a74987f4b2b5f2ae39678312ba cardputer/tools/sound_arithmetic_host.c
+100644 205736279a25065d8e695ced2469086918fe28ed cardputer/tools/ym2151_kon_phase_host.c
+100644 027ceef989e8a3315b8ae29379e5fa8293680a5b cores3/cores3_r7_audio_helpers.hpp
+100644 57b389bacc91b6b067bcbe6a7c50f17e55caa507 cores3/r67_c140_gain.h
+100644 8734bec606b032d79d3f5a6b34efdd143569d5f5 cores3/r67_fix6_mixer_safety.hpp
+100644 5b2873bbbb50e92bcad26bc140d02d26e1bb8131 cores3/r67_pr60_i2s_partial_write.hpp
+100644 09d207b3fb2e6a4867be9c3370d8c39d97d7bc77 cores3/r67_ui_controls.hpp
+100644 c6f6f8988376da370287788a4b4741bc1361e716 cores3/r67_vgm_wait_44100.hpp
+100644 454db47bdf1bf55b8150f413d2b7b88c813429bc cores3/README.md
+100644 fbd4235bf8db3a52ee72692805b3d909b009c076 cores3/tests/sound_arithmetic_host.c
+100644 a546f79f0681f0796292afd5b65078e33826ba38 cores3/tests/ym2151_kon_phase_host.c
+100644 baaa5a8820e0d0f68eb25c6809f617ba528e01f4 down.png
+100644 d6a55c53b0d14a108ce387f24ec2da0e89690bc3 forward.png
+100644 a78d4cb166f319abbb4c30da84536a8803ec28a1 handoff.txt
+100644 00ef103a8fbbc7f3afc3f963ccf8abddfab7f3de lib/vgmM5lib/library.json
+100644 d256b26c9e16703a392c8c4f4c6da3dbe2be5845 lib/vgmM5lib/src/fm_engine.c
+100644 76aa5180c0253486d22726c57784dbaf5848856d lib/vgmM5lib/src/fm_engine.h
+100644 22467f0aa82f88612c9020205102cf990e2cf0e1 lib/vgmM5lib/src/pcm_engine.c
+100644 6d3ec9b1b766960d78e466d555d0e0472b22d9ce lib/vgmM5lib/src/pcm_engine.h
+100644 57ade2cd218c69af954a76f6a0aa92c3e3544d41 lib/vgmM5lib/src/psg_engine.c
+100644 cb766846d179a3127f97eaebd43c9119f7c6e715 lib/vgmM5lib/src/psg_engine.h
+100644 35d257fb6708b4b93be57f5c3c6cd988b9e68093 lib/vgmM5lib/src/r31_vgm_bridge.c
+100644 5bd59565c5f9aa81316ef0b56a739b5824bcace3 lib/vgmM5lib/src/r31_vgm_bridge.h
+100644 9bd9529ba1eed8b2b3bc70eda33ec777b7d7fb5a lib/vgmM5lib/src/scc_engine.c
+100644 3b70418263ac21f7fc5a899eedd7e56fa7325908 lib/vgmM5lib/src/scc_engine.h
+100644 57811ac92fc14cd1983731e79a6b6dbf72282004 lib/vgmM5lib/src/ssg_engine.c
+100644 9274409d471069c01cc318569b31344499df595c lib/vgmM5lib/src/ssg_engine.h
+100644 33b4ee42fbf84f819f44d845980d1975c3fb6fd1 lib/vgmM5lib/src/vgmM5lib.h
+100644 3d2b85d43101f782030a8f3835626f63b5912572 lib/vgmM5lib/src/ym2413_core.c
+100644 e7793a4b6b900d08ed808ba8650cb4d9a792bd28 lib/vgmM5lib/src/ym2413_core.h
+100644 7bdd11afb85c6dd95d33d6e787a736381c6e7537 lib/vgmM5lib/src/ym2413_eg.c
+100644 c4fa4924e850cd8786c00e0e8b0878795cb77eb9 lib/vgmM5lib/src/ym2413_eg.h
+100644 f530917cb5af94c183f32b6b83e4a447aecf4891 lib/vgmM5lib/src/ym2413_native.c
+100644 1c4fd343d6c1beb2306812c9855bdee67a3c26ad lib/vgmM5lib/src/ym2413_native.h
+100644 8aee816d5b1791a3f17f258348f247e86b191963 lib/vgmM5lib/src/ym2413_tables.h
+100644 9020575e7ec176a523215b2eca516a85c8bf5e75 logo.png
+100644 aa8bd612c56f5e2d1b5db93519efa283626f6253 out.png
+100644 ccf779df696365eadddc1f7c45d2f269b9072ea2 partitions_atoms3.csv
+100644 15d01c155433f30d9fb83169b9e39c1bb65f3bad partitions.csv
+100644 086208c1e5fafc4c6450ff5ed8a702b5f7a1e1c0 platformio.ini
+100644 e3a39b5daa8c2664946ea519fcbedc11da10d693 play.png
+100644 678f0b3c925a6232b8da3516ca267ed8fa6b9d71 README.md
+100644 fa9c508f67519955ee55dd0daca39b9144977676 rule.txt
+100644 3e9f6fc28a1138e1f268fd594445bd066547375f src/.clinerules
+100644 45f5a878878dcca14211dc54b0f3433cd875b43f src/adpcm.c
+100644 057aba5a32df1c4272ca2c58f29b4519a9d95063 src/adpcm.h
+100644 a61ab3036e1044af7c62f56fd2a0627e4c50139b src/cache_manager.hpp
+100644 a393cd0010004fa932b6e6b06c3dd997aec5da32 src/cloud_db.hpp
+100644 b46c4da0836d801c0a8559c942f685ab86e1dd6f src/composer_sort.hpp
+100644 56b0e72e4f56ed1b15d2095cf826fbcdf40fdd57 src/db_installer.txt
+100644 2889ab81cd663eeec0d2d37962d6f29b4784a0ef src/filer.cpp
+100644 9a1569a341be5cbad66a8d6ee4ca59a5e85e8de7 src/filer.hpp
+100644 2138ce5fa4f494730480fc30207bcd7d462883f5 src/fm_engine.4c1
+100644 42d315d7d56df301a36a4cf92234b48113459c1b src/fm_engine.base
+100644 06fc6ae4fa8f0bee659d3fd8848c0733d29d9c5b src/fm_engine.c
+100644 d5e5f888cff592c8e0b78e4115f9b5a218bff2d8 src/fm_engine.h
+100644 71557e47b304ed52f296540b3b06d5e1e767e806 src/lzx.c
+100644 5395ee3eebe67e1a0e2395b9a422e4d694b9ef90 src/lzx.h
+100644 ebf03483b80557d90b7e222b9cd9e56bc1c0d4b7 src/mamedef.h
+100644 ac4687716e41be4cb2344b07cd0cb4883f00b2da src/mdx_adpcm.c
+100644 1087d2efc2b1823c878de5754e1e52df0a484783 src/mdx_adpcm.h
+100644 ee7ded6e54c3e9caf0755d9cf41576b73a9bc8b9 src/mdx_driver.c
+100644 3e77c911095e7624c2158482ea28210c87947efa src/mdx_driver.h
+100644 b65ff1e8f136867d79cc68b2ff022ee5de4b27fd src/mdx_engine.cpp
+100644 929004bb703b2606254530c87bad47959346a193 src/mdx_engine.hpp
+100644 f4df6b1990581a485040e693c58ca98e35ddbeea src/mdx_fm.c
+100644 38d458a4c104f4230a3ae524fa35f0c8e38d79bb src/mdx_fm.h
+100644 4fc6e80154a13a1ebdf6433228b8b6cc7de5f9d3 src/mdx_timer.c
+100644 90f837b66b03b3d2d8ea338d975ea3ecbb60e627 src/mdx_timer.h
+100644 e2fe1df09898b72af7eb086c9b05d76453d30835 src/mdx.c
+100644 f47314046a8c18d88d7769e7189bb5332c884a01 src/mdx.h
+100644 3e4dc189423f4052e8f17789c954edbb6c59e735 src/misakiSJIS.cpp
+100644 80555d215cba8808c2e9ad3735d5b5fdec2ec539 src/misakiSJIS.h
+100644 fdfc28982282a6c82a4ff05e43b7b7451c17f52f src/misakiSJISFontData.h
+100644 eac96f6958c70650aeeba4dc09ac73c144b183dd src/pcm_engine.2610ng
+100644 8324d404b61604dd4f2d4c48d01c1097e396fbd9 src/pcm_engine.c
+100644 e4f7ecec6bdc2726133ea45cccdfbd8b09d7041f src/pcm_engine.h
+100644 02b5e6e9233d5eecd9f2506cafbcab35ae2042ba src/pdx.h
+100644 c2930e1160b9bd05c65d37f9dd9db466596a4ff8 src/psg_engine.c
+100644 0aa577fa785f40b38dd323a32d4b2d65a4828b74 src/psg_engine.h
+100644 005a1c17abe4fb6d7f1ca810194dde160d4e0dcb src/puff.cpp
+100644 992b1a18cc8037fab29a048a6c61c14ae0e97f09 src/scc_engine.c
+100644 bebf488ae1f7ce8a4dc64f4acf90e33df228d32c src/scc_engine.h
+100644 c6c3c9f81ed50ee481f40a8bf18cd979a5366083 src/sjis2utf8.h
+100644 d4cca70be29e9ad739db6831afdba57d58d599c3 src/sound_safe_math.h
+100644 438bd19919c5a317f938d5ff3a36aa3a85d123d4 src/ssg_engine.c
+100644 9922f0041f4383247faab3c88dbc4d765b7b1d87 src/ssg_engine.h
+100644 bdac196f38caf8d296f15f858c870f9c72b5a8d0 src/tools.c
+100644 f51b11dfc1641a314229b20081f51426bf8af076 src/tools.h
+100644 463a36a45604ae1d7b8ce41eed028936ae9f17de src/trust_anchors.h
+100644 4a1a958d64b5791e69ba2cdbe8d24570ab6ed9a0 src/vgm_engine.cpp
+100644 0f5da9868126cba07c2ee5592fb419fea5307752 src/vgm_engine.h
+100644 aef680a037664f6887a94db7fe41cfa9e4b50b05 src/voice.cpp
+100644 7f6d692e42288ac78c474e13b90a06c1be5f842a src/wifi_manager.hpp
+100644 fa4ed7bb988176784b37891ac457b7bd5ddc17c2 stop.png
+100644 c3b69101eff0f88c4725ae82085c514e27f21f4f tab5/BUILD_ONLY.md
+100644 cce3f2370776534c97095b61dd128b3c85100a62 tab5/build_tab5.py
+100644 21422a68f99e2ccb8b389e75fa240ce3d475ba94 tab5/firmware/platformio.ini
+100644 61662cdcb92fced1aaf034f1b405538f48791fef tab5/firmware/src/adpcm.c
+100644 84320fdd8434ccce23a5cc24149223ae39d7664e tab5/firmware/src/adpcm.h
+100644 476b9bd3713d6caf84650369e79d00c75d8be62f tab5/firmware/src/cache_manager.hpp
+100644 e972413af52f848d15278354c7b2a826e384ae61 tab5/firmware/src/cloud_db.hpp
+100644 22ed58fbd2dc371c01f11a80d5fbf638057c049a tab5/firmware/src/composer_sort.hpp
+100644 fe5747d4791da24bf6132366d695db947d8cc3c9 tab5/firmware/src/filer.hpp
+100644 d256b26c9e16703a392c8c4f4c6da3dbe2be5845 tab5/firmware/src/fm_engine.c
+100644 76aa5180c0253486d22726c57784dbaf5848856d tab5/firmware/src/fm_engine.h
+100644 063d87c6a214c84ca2d4edcbc4da20eeccc82670 tab5/firmware/src/lzx.c
+100644 f30e8b843f86a65302e1c5d8be460588b26ea23f tab5/firmware/src/lzx.h
+100644 d6136d35d532146794653cd090cb9f042947892b tab5/firmware/src/main.cpp
+100644 8b1c02c1ca0231b75701a3903cf7e8edb2fae8d6 tab5/firmware/src/mamedef.h
+100644 4f1c0190689f0ce019060e342611338a4e707e88 tab5/firmware/src/mdx_adpcm.c
+100644 c1a251f5fa907a530ccf50f455976d49d1d7d2d0 tab5/firmware/src/mdx_adpcm.h
+100644 4e2c225ca165e6e2dce71be88034acada3b8614d tab5/firmware/src/mdx_driver.c
+100644 ec466d4eaf8c854523ab0dc8cec42063f0d4bdfd tab5/firmware/src/mdx_driver.h
+100644 048a4059566a51a5ffad7daaa1526003ee7ff44a tab5/firmware/src/mdx_engine.cpp
+100644 423bed8ad36fa82051a43d96cbe58338ebb28324 tab5/firmware/src/mdx_engine.hpp
+100644 196ae19c231011673c5ee1190854ca7f0e34a59f tab5/firmware/src/mdx_fm.c
+100644 9169afec35a4bda999f71d19c175105aedb2ec6a tab5/firmware/src/mdx_fm.h
+100644 541ad03ea0b7a09a25f8dd952795a4c6981f5ff7 tab5/firmware/src/mdx_timer.c
+100644 751a494bcdbb2c24b47a4682bf2aa8707b14fb41 tab5/firmware/src/mdx_timer.h
+100644 9d7df37837220c8985ba18cc7a2e2e65f9758c27 tab5/firmware/src/mdx.c
+100644 6961ebc65dd079ffaa3ff087556a1b7325294256 tab5/firmware/src/mdx.h
+100644 22bb7a7537642a5d477da8ea4ee3cae24505f682 tab5/firmware/src/misakiSJIS.h
+100644 c78fa9ad641678a7f83378bde15d268b335461e0 tab5/firmware/src/misakiSJISFontData.h
+100644 6718bac6cffbcd53eeffc5cb9a1711dbe1a0478b tab5/firmware/src/pcm_engine.c
+100644 6d3ec9b1b766960d78e466d555d0e0472b22d9ce tab5/firmware/src/pcm_engine.h
+100644 306710235b82546e750ff083e7b24160751f1845 tab5/firmware/src/pdx.h
+100644 57ade2cd218c69af954a76f6a0aa92c3e3544d41 tab5/firmware/src/psg_engine.c
+100644 cb766846d179a3127f97eaebd43c9119f7c6e715 tab5/firmware/src/psg_engine.h
+100644 09de6571a7836266c60abca33ea9e3ba16f18943 tab5/firmware/src/puff.cpp
+100644 35d257fb6708b4b93be57f5c3c6cd988b9e68093 tab5/firmware/src/r31_vgm_bridge.c
+100644 5bd59565c5f9aa81316ef0b56a739b5824bcace3 tab5/firmware/src/r31_vgm_bridge.h
+100644 78722f18ae6eb8ec16984a8a7f48726e831a51ad tab5/firmware/src/r41_ym2151_native.h
+100644 4aea5dc1b9e3b043e4b52018045389135cbdd1a4 tab5/firmware/src/r47_ym2151_fir25.h
+100644 4f7ba5feaf8235c008971f1af272133310842b4a tab5/firmware/src/r49_3s_audio_segments.h
+100644 9bd9529ba1eed8b2b3bc70eda33ec777b7d7fb5a tab5/firmware/src/scc_engine.c
+100644 3b70418263ac21f7fc5a899eedd7e56fa7325908 tab5/firmware/src/scc_engine.h
+100644 57811ac92fc14cd1983731e79a6b6dbf72282004 tab5/firmware/src/ssg_engine.c
+100644 9274409d471069c01cc318569b31344499df595c tab5/firmware/src/ssg_engine.h
+100644 628b87a3d3c1f476b36976d934d09c146b29c069 tab5/firmware/src/tab5_audio_completion.hpp
+100644 cc4405de67e56c37f1dc56b8bd3b7526edb02591 tab5/firmware/src/tab5_audio_consumer_fence.hpp
+100644 2f922cee47042e3747bbb215de71efafca5585cc tab5/firmware/src/tab5_audio_contract.cpp
+100644 624e2692a2d054668b8f96607b010d15087293af tab5/firmware/src/tab5_audio_contract.hpp
+100644 dde386e166db7055126539d401734995ef345288 tab5/firmware/src/tab5_audio_queue_accounting.hpp
+100644 2d43ba54144a51a4f706bf238ef442a6b3bd5edb tab5/firmware/src/tab5_browser_model.cpp
+100644 554cfd9a8a149a641e5d18c448c4603432e274bb tab5/firmware/src/tab5_browser_model.hpp
+100644 119b04a1d88305243c10ab68ae7de91e4f16dd8f tab5/firmware/src/tab5_channel_monitor.cpp
+100644 a28cc5d449fa9ea1fecd7526e2bdc5a4433d355a tab5/firmware/src/tab5_channel_monitor.hpp
+100644 313ac062a45929fd7617480b066df9fc88e6b35c tab5/firmware/src/tab5_cover_art.hpp
+100644 4fea61161595a9c0ec1d4c454c48db3ba916fc7c tab5/firmware/src/tab5_cover_dimensions.hpp
+100644 413ce6c66cbcbcd6b8c45fa1cea453dcb2bb9923 tab5/firmware/src/tab5_cp932.cpp
+100644 ea93c3561de449d906ee8e229f3f0f243b110751 tab5/firmware/src/tab5_cp932.hpp
+100644 ef965a09e2ad16c92f9ef8f8feb8c0dfd795fc4a tab5/firmware/src/tab5_engine_bindings.cpp
+100644 0992bea579c0398f39b137a427f8ae1f5b0c1368 tab5/firmware/src/tab5_engine_bridge.cpp
+100644 67cb80ca32f09f560a32583d62be73820de0ab1c tab5/firmware/src/tab5_engine_bridge.hpp
+100644 dcf5897ac3aca0e8133de7ce2bad17749054c3b8 tab5/firmware/src/tab5_live_monitor.cpp
+100644 0b2e53d995ec821a626fb102c2f8f0419e50038d tab5/firmware/src/tab5_live_monitor.hpp
+100644 25fd25e144c0c5dc5070b0a8d0dd11ed043d3119 tab5/firmware/src/tab5_monitor_tap.cpp
+100644 1accaa4660ef66a94f266dae9c3f11fe29bb017b tab5/firmware/src/tab5_monitor_tap.hpp
+100644 d67e3499635dbf5ab4ed9d2b174ae5986f747e94 tab5/firmware/src/tab5_now_playing_view.hpp
+100644 fe7bde1061702db77e28299bbf515a4b39682152 tab5/firmware/src/tab5_peak_hold.hpp
+100644 468906624d8abdd2e8b19ef20e323adb0deeebe7 tab5/firmware/src/tab5_psram_bounds.hpp
+100644 af915a3686663b82cd6ae71612d45bb780206ff3 tab5/firmware/src/tab5_r66_silence_dither.hpp
+100644 c69737eab7f67215ce94059e3a6f338337892735 tab5/firmware/src/tab5_sd_browser.cpp
+100644 7d3b6492a9f03c7d872bc829b98ab8571342b314 tab5/firmware/src/tab5_sd_browser.hpp
+100644 c9c0abc64429f923871f60ca70919a22a397378f tab5/firmware/src/tab5_spectrum.cpp
+100644 98c488de3f3ab7a502574f5eb5f2f05b776f40db tab5/firmware/src/tab5_spectrum.hpp
+100644 552be679f9bf2fa98e1885ba72e5de0f198d0c03 tab5/firmware/src/tab5_touch_ui.cpp
+100644 08e2d9f057b8221a3e0d76eed51bcb69d7b62583 tab5/firmware/src/tab5_touch_ui.hpp
+100644 201b13c60d810249d70b91bf18ebbef92b536348 tab5/firmware/src/tab5_track_meta.hpp
+100644 a2acfb463ad50a7c1cd7e6d8b53d2f5c3c3e0da7 tab5/firmware/src/tab5_vgm_mix_tail.hpp
+100644 1bef2088abd874fa37ef1223104db72127212665 tab5/firmware/src/tools.c
+100644 27510f85b48821fefd75d9195c2c0fd0953b55b5 tab5/firmware/src/tools.h
+100644 dbc4e086df7dcbd674bbcfb7c13acf25b3d25d25 tab5/firmware/src/trust_anchors.h
+100644 379e44e007e040821af9c3af41d9d51783a49ce0 tab5/firmware/src/vgm_engine.cpp
+100644 e531010d0a43519387f595aac419c5045d6f15d3 tab5/firmware/src/vgm_engine.h
+100644 f19dc6ef61a11935d8ea8b98ead65217de39aebb tab5/firmware/src/wifi_manager.hpp
+100644 3d2b85d43101f782030a8f3835626f63b5912572 tab5/firmware/src/ym2413_core.c
+100644 e7793a4b6b900d08ed808ba8650cb4d9a792bd28 tab5/firmware/src/ym2413_core.h
+100644 7bdd11afb85c6dd95d33d6e787a736381c6e7537 tab5/firmware/src/ym2413_eg.c
+100644 c4fa4924e850cd8786c00e0e8b0878795cb77eb9 tab5/firmware/src/ym2413_eg.h
+100644 f530917cb5af94c183f32b6b83e4a447aecf4891 tab5/firmware/src/ym2413_native.c
+100644 1c4fd343d6c1beb2306812c9855bdee67a3c26ad tab5/firmware/src/ym2413_native.h
+100644 8aee816d5b1791a3f17f258348f247e86b191963 tab5/firmware/src/ym2413_tables.h
+100644 81a3e10eaa331467551d62bbf3b92d154df3a6d3 tab5/firmware/tab5_live_humanxdf_preserve_16MB.csv
+100644 b108a331be268634881ad6382679403f3c852718 tab5/patch_m5gfx_r60.py
+100644 fe9dc8e41d9a0b23aba6f2f12f62676bb51389e7 tab5/PUBLIC_SOURCE_SHA256.json
+100644 4c05d89ad4bf6f58031ef57cad96340c9ae64484 tab5/R61_FIX1_RELEASE_STATUS.md
+100644 233af855696a783c600369a5a5281cdf020d9cb4 tab5/README.md
+100644 1622f92ca272008e4997f3a5102daffad30fc7f3 tab5/RUN_THIS_TAB5_BUILD_ONLY.cmd
+100644 7eacd788c419e34b70ce9b149f24070e5fb1ac3c tab5/tab5.png
+100644 2c22260b45407dab2765e8f71e14b772f58112f9 tab5/tests/r62_ay_scc_host.c
+100644 0dc4b684cf0470f9515ef1ff4ccf009cdc7d9109 tab5/tests/r63_c352_clock_host.c
+100644 788be375b4dc80350250bc4a79828ad7d0696f75 tab5/tests/r64_msm6258_clock_host.c
+100644 1e8d85449a8926210d7a02f9d226f854ab5d3b3c tab5/tests/r65_vgm_mix_tail_host.cpp
+100644 d6b7e81f1eeab04998002f7eb229287eeb28d0b3 tab5/tests/r67_silence_dither_host.cpp
+100644 19211a1f3008717487eb370ce47e7b67b12d06c2 tab5/tests/ym2151_kon_host.c
+100644 e9fe1a1127931c2016017ec77df05a4efd59eb11 tab5/vgmM5_Tab5_R61_FIX1_source.zip
+100644 7dfb33a1d99b2b1cde4c645edc8591075ae19ef2 up.png
+100644 4f674115476e86b79569c3a1136b00d19c94a071 vol.png
+
+=== 2. 機種別開発ブランチ: main から差分のある追加/変更ファイル ===
+
+-- dev/cardputer-r67-r6-opll-compat-fix9-20261211
+Cardputer独立R6 YM2413 + FIX8 async filer、PR #81 Draft、実機音質未確認
+commit=7c665e29450085b99dc372ea1567449f0ae80d92 files=285 changed/added-vs-main=27 full snapshot available via git checkout dev/cardputer-r67-r6-opll-compat-fix9-20261211
+ADD    87bf93137fc30e44ef6d4e86ce417fb0d7c6be00 .github/workflows/cardputer-r67-artwork-cache-fix4.yml
+ADD    50a0be2def3aa7f90da712270e8ca2247dfacbb6 .github/workflows/cardputer-r67-audio-noise-fix3.yml
+ADD    ff9ea99f24fe3db140373b11c888824546ea476c .github/workflows/cardputer-r67-opll-async-fix8.yml
+ADD    9b28f74a86cc25088cbef5a5a3c7c08033a2e79b .github/workflows/cardputer-r67-opll-pacing-fix5.yml
+ADD    6322988d2cadbc116ac2a39425fa423cafff824e .github/workflows/cardputer-r67-opll-rt-fix6.yml
+ADD    6e107a73967dc5e9907fbc82eab63d7612282e56 .github/workflows/cardputer-r67-opll-wav-parity-fix7.yml
+ADD    bcd6f99769a2fa3de4538171c91f2fa4f81d37af .github/workflows/cardputer-r67-r6-opll-fix9.yml
+ADD    17375f1591db05a953820b4284746d7f2bdb1c15 .github/workflows/cardputer-r67-ym2413-realtime-fix1.yml
+ADD    fd459ed7471c7bdc6950d5ce8c448af60677ddce .github/workflows/cardputer-r67-ym2413-realtime-fix2.yml
+CHANGE 585ce675697c8400b0b91a3a6c857f82953e9ad4 cardputer/platformio.ini
+CHANGE 8558596d6b1dfbd30aac18403f2c8a73b8acb7b5 cardputer/src/cardputer_artwork.hpp
+CHANGE 718d9dcdf9eb026b6d4436b9e1e7f812758fe99f cardputer/src/filer.cpp
+CHANGE c05d526545a46a3663b3ea7f0ef0ddba917f5b26 cardputer/src/filer.hpp
+ADD    737c81b1e602df35048c42c9980c34d18272f540 cardputer/src/r6_opll_compat.c
+CHANGE f0f1df87969bf81baccd3ce080649b4305e41754 cardputer/src/vgm_engine.cpp
+CHANGE cb854fe3594177b704d5afeaf446c2fe6577fb28 cardputer/src/voice.cpp
+ADD    b60c96bdfa0e16ba1c75a9135c3c6f0eda8e9af4 cardputer/tools/r67_opll_rt_host.c
+CHANGE e2bc67e398067d136fa1b80e739a1828a628b712 lib/vgmM5lib/src/fm_engine.c
+CHANGE d801f14ba140a30071873d155458508a83af96b9 lib/vgmM5lib/src/psg_engine.c
+CHANGE 5c2ec23cb380422b9a15a819532be789e0b3d35e lib/vgmM5lib/src/r31_vgm_bridge.c
+CHANGE fe97e10323e3de26955279eceb4caed60c9391a0 lib/vgmM5lib/src/ssg_engine.c
+CHANGE 460d5bbc56b78973642938ec7352b037d50b30de lib/vgmM5lib/src/ym2413_core.c
+CHANGE 823f854c733c15f17c94f3c5288d903a3ff05b65 lib/vgmM5lib/src/ym2413_core.h
+CHANGE e55f704bb6e082c472dafff79ed9fb209687252a lib/vgmM5lib/src/ym2413_eg.c
+CHANGE e8ace22c24f51b690601a3aad97a018b89f551e9 lib/vgmM5lib/src/ym2413_eg.h
+CHANGE 83445b8f0c39b0c09756dcd65de9ca624e2fe9e8 lib/vgmM5lib/src/ym2413_native.c
+CHANGE cf10c94b08746711d1c39324aca4f7990f2cd117 lib/vgmM5lib/src/ym2413_native.h
+
+-- dev/tab5-r68-mp3-flac-playback-20261123
+Tab5 MP3/FLAC、PR #72 Draft、NuttX SIMPLE_BOOT機へAPP-only不可
+commit=5847fc04a3399016357f36676d70610bc7f9326d files=284 changed/added-vs-main=17 full snapshot available via git checkout dev/tab5-r68-mp3-flac-playback-20261123
+ADD    6b67bdb8ba1a5e0ef1a4af089c56b90b81abed20 .github/workflows/tab5-nuttx-mp3flac-codec.yml
+ADD    09973ef51cd2282b40f1a7e8cfcb60f93abc6127 .github/workflows/tab5-r68-mp3-flac-native.yml
+ADD    b4f95cce89f7f0c2d54b888ff97bc711087c98e3 nuttx/tab5_mp3flac/README_JA.md
+ADD    2a3600e826fde879a13d758fd0fbd4dc3d5dfdae nuttx/tab5_mp3flac/test_codec.c
+ADD    29d8fcb1562e84b8cc156c20d4e38ef2579b6977 nuttx/tab5_mp3flac/vgmm5_nuttx_codec.c
+ADD    7783a018cc2084a67e380745af2d9cf682226da4 nuttx/tab5_mp3flac/vgmm5_nuttx_codec.h
+CHANGE c4eaae3cd71e5ff7ca0bfbca57b44bfb7738c271 tab5/firmware/src/main.cpp
+CHANGE 0090bdf4980fc07748a449face7ff46f1849d54d tab5/firmware/src/tab5_browser_model.cpp
+CHANGE 50aad44fb5d95841b90ddd237118fa9ebb46cc53 tab5/firmware/src/tab5_engine_bridge.cpp
+CHANGE 0609fcb325b038a372c3c18c8a4633f505dbaf71 tab5/firmware/src/tab5_engine_bridge.hpp
+CHANGE bc1ff438ab4b60f3a3b36e8c53aa478454db6856 tab5/firmware/src/tab5_now_playing_view.hpp
+ADD    fa56011f70c5c0f9cb5d2c9ffaadcec4fb7ffc8b tab5/firmware/src/tab5_pcm_file_engine.cpp
+ADD    50fc8cf4abca28a47acaa2956eeeb20ffe4f288d tab5/firmware/src/tab5_pcm_file_engine.hpp
+ADD    2be86c12515d4b5bae83ddcfaa40ccfefb7da81c tab5/firmware/src/vendor/dr_flac.h
+ADD    d4f237164ec6f6efbb55e0709f393e15a62bcb8c tab5/firmware/src/vendor/minimp3.h
+CHANGE 8a571125b2e0e5561700170f6ac18a07e4d97e01 tab5/firmware/src/vgm_engine.cpp
+CHANGE 10a3b0a02948b960fdd64e21d184a51add7e2e93 tab5/README.md
+
+-- dev/cores3-r67-pr60-i2s-partial-write-ownership-20261106
+CoreS3 ES8388 partial I2S write ownership、PR #59 Draft、実機dropout解消未確認
+commit=9b4f698cd647cad4027e1dcd3d4c10900e0c6084 files=302 changed/added-vs-main=48 full snapshot available via git checkout dev/cores3-r67-pr60-i2s-partial-write-ownership-20261106
+CHANGE 9b78aca794fea3afd3e49ac58d67c93f7e0a9c91 .github/workflows/cardputer-build.yml
+ADD    c9d362fcb80b66862f1fa0d40450bfa134390c0e .github/workflows/cores3-r67-c140-44100-native.yml
+ADD    98d3dd085b4031f335569452175c5e7a0707a6d1 .github/workflows/cores3-r67-c140-gain-native.yml
+ADD    77605f222ca5f1d69656b64049fc92e097783543 .github/workflows/cores3-r67-c140-lifecycle-native.yml
+ADD    78fc9370a2fc06642476d7e7d2241b6cb5a4fd79 .github/workflows/cores3-r67-c140-volume-native.yml
+ADD    cb7efacb1fb8e3654d291a7251c1c4837b82db2a .github/workflows/cores3-r67-fix6-mixer-native.yml
+ADD    330892a4289f21c8200d737c4f8f15e1416feb98 .github/workflows/cores3-r67-fix7-c140-unclip-native.yml
+ADD    cdf6ab53f09d03d24609a29903db51c1d4d43972 .github/workflows/cores3-r67-pr41-c140-unclip-native.yml
+ADD    36cb767a3494555ab0424de14335d28d649bbbc4 .github/workflows/cores3-r67-pr43-i2s-cpu0-native.yml
+ADD    31c6077acd9c9401c77df6bda908d81b943ca702 .github/workflows/cores3-r67-pr44-dma-headroom-native.yml
+ADD    1b8827b3bba6d44f833641f8d82739bf922357aa .github/workflows/cores3-r67-pr45-zero-timestamps-native.yml
+ADD    b565b8855d7f6b3e34f0d6c1e9338e05eb47e66b .github/workflows/cores3-r67-pr46-div16-native.yml
+ADD    9a48a769aa5ffc81e8ef5e2db9e0e7accea538b5 .github/workflows/cores3-r67-pr47-c140-boundary-native.yml
+ADD    2ddf534afd67a1a3b1313a517eafdee5ad8c49f7 .github/workflows/cores3-r67-pr52-producer-no-sleep-native.yml
+ADD    77fe6c4c0175e2d060aeddf9bd23cdd13b0676ff .github/workflows/cores3-r67-pr56-es8388-volume-native.yml
+ADD    4d49883ef3f68714e39d2802daf6a9e16d26a6be .github/workflows/cores3-r67-pr60-i2s-partial-write-native.yml
+ADD    a410f3f3d488163f21ed1fafda38767c7616757c .github/workflows/cores3-r7-audio-fidelity-native.yml
+ADD    b69f4c2480d8dae681c0467f3df17b64ca9c9c4d .github/workflows/cores3-r7-fix1-c140-native.yml
+ADD    cc58d9dfde6a82bbb3950702502a4536e829ef3e .github/workflows/cores3-tab5-wave-source-export.yml
+ADD    232b91a3fafeb1d05944b063ee4d72385a541c32 .github/workflows/cores3-vgmm5lib-native.yml
+CHANGE 315aa8f7273e4791b70cc32745d585746f204d6a cardputer/platformio.ini
+CHANGE 0fb0561f9a33d5fc0734ab61ac654d4286fec75e cardputer/README.md
+CHANGE 2889ab81cd663eeec0d2d37962d6f29b4784a0ef cardputer/src/filer.cpp
+CHANGE 9a1569a341be5cbad66a8d6ee4ca59a5e85e8de7 cardputer/src/filer.hpp
+CHANGE 66660156dee8d127be9985621b2f51684a988254 cardputer/src/vgm_engine.cpp
+CHANGE f5b20306508ff6b21436ef9af85de6f01a841814 cardputer/src/voice.cpp
+CHANGE f7b9ed85cf0f4a4ec252e71aad00f6ca48a5ce53 cores3/README.md
+ADD    0cd108668f4f3a311703dab3418c4c61859519a3 cores3/reports/20261104_vgmm5lib_tab5_14vgm_wave_parity.md
+ADD    12fb1eaea840fb6328d0a35e532bc9d5de3c624f cores3/tests/r67_c140_gain_host.c
+ADD    61abe6ed631fe5f4bff4e38a0b4e894b9855bf95 cores3/tests/r67_c140_vgm_44100_timing_host.cpp
+ADD    b76b9e5a4958ac284642c391c5bad2f4b409bdfe cores3/tests/r67_fix3_c140_voice_lifecycle_host.c
+ADD    21fc6cc49a295d2e6de141050da2d5088a03c628 cores3/tests/r67_fix6_mixer_safety_host.cpp
+ADD    6eff1e49dde731237d603c4323499b9a5ca7a06b cores3/tests/r67_fix7_c140_unclipped_host.c
+ADD    1bbba92c45a2096174e66c4b336fd9295e3eb48f cores3/tests/r67_pr41_c140_premix_host.c
+ADD    bf10bc24fb27c0d1ea6efd3640e0ee8d39f7a84d cores3/tests/r67_pr46_mix_div16_host.cpp
+ADD    b15c12c005f9e0f146778e0d880bc68dc9afe084 cores3/tests/r67_pr47_c140_boundary_host.c
+ADD    6e46440ed4e78d6092000ae9bd80cfed5b83a665 cores3/tests/r67_pr47_c140_c352_parity_host.c
+ADD    705272ff01955143428c305018500c1c88ea3315 cores3/tests/r67_pr56_es8388_volume_host.cpp
+ADD    66a3d96f0c5d1dd09dc54456558759eb0787190f cores3/tests/r67_pr60_i2s_partial_write_host.cpp
+ADD    a0b2dbfccab683dc924c4451dea1cacf5b1c743e cores3/tests/r67_ui_controls_host.cpp
+ADD    2d143ee5010029600aba498de0c4a75b1ca15514 cores3/tests/r7_audio_helpers_host.cpp
+ADD    d78486f6f955e71cc5a3e50a18259b1e8ea945c7 cores3/tests/r7_fix1_c140_polyphony_host.c
+ADD    c7540f53e8e096ec8230e62be995bdb43f8240de lib/vgmM5lib/README.md
+CHANGE 0698ee05e6a82aa5c000ea05c1e501f24201d252 lib/vgmM5lib/src/pcm_engine.c
+CHANGE 3adb0d8ecbc8bf3a953c7c2cdaec762298bc40e5 platformio.ini
+CHANGE 551dbc209f1e87d17a1f17422b4c1b0849e79e53 README.md
+CHANGE 1c2d1dd70d1818be5ab114f0cfbbaeb61505b2d7 src/vgm_engine.cpp
+CHANGE 8efa696d28f4cc16f8e08d7a9ede95c85b147582 tab5/README.md
+
+-- dev/atom-echo-s3r-r6-unified028-usb-20261026
+Atom Echo S3R USB MSC FIX3、PR #18 Draft、Windows USB維持未確認
+commit=0715412a2b2036a5714b31c1a21526405ffec23c files=230 changed/added-vs-main=32 full snapshot available via git checkout dev/atom-echo-s3r-r6-unified028-usb-20261026
+ADD    de0488f845b18c95e096b05ae51f3e3f9c1de4dc .github/workflows/atom-echo-s3r-r6-native.yml
+CHANGE 9b78aca794fea3afd3e49ac58d67c93f7e0a9c91 .github/workflows/cardputer-build.yml
+ADD    4070be50a7760923fca74507d42b93f6ea3a1fea atoms3r/tests/usb_msc_backend_host.cpp
+CHANGE 315aa8f7273e4791b70cc32745d585746f204d6a cardputer/platformio.ini
+CHANGE 0fb0561f9a33d5fc0734ab61ac654d4286fec75e cardputer/README.md
+CHANGE 2889ab81cd663eeec0d2d37962d6f29b4784a0ef cardputer/src/filer.cpp
+CHANGE 9a1569a341be5cbad66a8d6ee4ca59a5e85e8de7 cardputer/src/filer.hpp
+CHANGE 66660156dee8d127be9985621b2f51684a988254 cardputer/src/vgm_engine.cpp
+CHANGE f5b20306508ff6b21436ef9af85de6f01a841814 cardputer/src/voice.cpp
+CHANGE f7b9ed85cf0f4a4ec252e71aad00f6ca48a5ce53 cores3/README.md
+CHANGE d5524cdb9966836a92c6a34b8f503eb0c73b15cb platformio.ini
+CHANGE b79c6f31116d7bc7a0ff418e470b97860aac36c7 README.md
+CHANGE 7bfcb2d03d0a94520bccfb961d533c43b164627a src/fm_engine.c
+CHANGE 59a723e9dab85a9c3b4758db6b5dd3aa13eff942 src/fm_engine.h
+CHANGE 016e4778cd37ce2a8ac7eba2fbe1de7439883dcd src/pcm_engine.c
+CHANGE 8a2548ca4b8612b777d51c1ee7bbea68bf9b3ee8 src/pcm_engine.h
+CHANGE a1a0a181d5b6bc8cd5bc58f5c451f0000869df9e src/psg_engine.h
+CHANGE e3228a0d88e1040dd5660c0db4c4dd32ff45269f src/scc_engine.c
+CHANGE 5f1511fe3ade9d4bf3de0020bc1a03cdf01e9cfc src/scc_engine.h
+CHANGE d32d6de5fe4b05377077b24750d3ff5a3c468307 src/ssg_engine.c
+CHANGE 29fded7a21728af1fa092a588b94f66febb59f61 src/ssg_engine.h
+CHANGE 66660156dee8d127be9985621b2f51684a988254 src/vgm_engine.cpp
+CHANGE 91e89e25a4f3eb3134694080dd2468dfe310940c src/vgm_engine.h
+CHANGE b869e2d24111c6c56c3d0d9e33041c358673b01d src/voice.cpp
+CHANGE 1b1da44dabd8c06daba6ef30a1c8b8203cd0f0d8 tab5/firmware/platformio.ini
+CHANGE e57947196a06eb5874bd87b66fa060cd47dc31f2 tab5/firmware/src/pcm_engine.c
+CHANGE ab2c553abf73e0574cb946851a29bc7915130842 tab5/firmware/src/pcm_engine.h
+CHANGE 9c294d042dca544fd97306b95be34bdce49ce0d4 tab5/firmware/src/scc_engine.c
+CHANGE 199d56c71a07bfc6b863881189e225c87461bb8c tab5/firmware/src/scc_engine.h
+CHANGE c23f05a68a5da58e7723634bb3ea3950a4496a05 tab5/firmware/src/ssg_engine.c
+CHANGE 3e38812ed2a01529da853c75ded82178df4a610e tab5/firmware/src/vgm_engine.cpp
+CHANGE 69f7c245d9dc8e425836f74c6352edf328a01ee3 tab5/README.md
+
+=== 3. 全リモートブランチとHEADの索引（2026-12-18時点） ===
+count=99
+87a9bcb81dea2a21ae2ccb739deb1b42a7c940e5 cardputer/r5-main-integration-20261025
+e5a0c99bf2df9ae32c6996e57f479cfaea231a72 cardputer/sound-arithmetic-safety-r1
+4e094a8ec047f5e58afbd5524c3c4e59225a6131 cardputer/ym2151-algorithm-r4
+be461aeb10f23ad43830ef17355781c11de76aed cardputer/ym2151-dt2-r2
+d827605668dfadf121f22c3b409c6415e7167f1b cardputer/ym2151-kf-r3
+40f57a536605800c89a0039cc4ca517bfea42aca cardputer/ym2151-modulation-r5
+8f69eef2debe25226e5a4e588ee2531bf9483d4d cardputer-audio-safety-r1
+88eab85c731277d689738b1f8c352080629eeef5 ci/cores3-r67-production-clean-verify-20261107
+0715412a2b2036a5714b31c1a21526405ffec23c dev/atom-echo-s3r-r6-unified028-usb-20261026
+b6561e891c6c860c1d1fc41bf468946518c7cea4 dev/atoms3r-r6-unified028-20261026
+036227790d78f5c4b3e656dbd8e60495b8c2a681 dev/cardputer-r5-kon-phase-20261025
+8eab07700abe773a211a03a98469b1bedaec1b1b dev/cardputer-r6-unified028-20261025
+d0cd9f168a3f420cd179a46a5ca36967c3a2aaf9 dev/cardputer-r7-optional-classic-balance-20261107
+0d440f3a392e75edde60954d9ca3dc3c99d31c76 dev/cardputer-r7-vgmm5lib-cores3-compare-20261107
+26ed9dbcb38a6b2025d352fbc9a6f26cfa5d98c5 dev/cardputer-r67-artwork-cache-fix4-20261208
+a0404e4ddae38714e98b0d58bf3ff938d817d0dc dev/cardputer-r67-artwork-cache-ui-fix4-20261208
+2142c435241ea7b0d47f2047bac4b277cd3194b2 dev/cardputer-r67-audio-filer-async-fix8-20261210
+00dec3ff0773744a181c75fc14aab08beb2558ed dev/cardputer-r67-audio-noise-fix3-20261208
+29b433ed169efd21fac75bffc81604d173b60c52 dev/cardputer-r67-cover-playback-slim-20261110
+bbc52968193f1081e13f102c86dea36e50907717 dev/cardputer-r67-filelist-thumbnail-info-20261110
+bf9d5cb14781144fea2855dc9b85096141d782a5 dev/cardputer-r67-hash-thumb-cache-20261110
+80d9d1cadd9809848db4ba76bfa802795ca8dcd6 dev/cardputer-r67-opll-pacing-regression-fix5-20261209
+1c31351f7ead4059be6f406b287bc18634389090 dev/cardputer-r67-png-album-scanning-sprite-20261110
+50517cacc557e2df6291ce9d4d6f0681ae55525f dev/cardputer-r67-png-cover-scaling-20261110
+7c665e29450085b99dc372ea1567449f0ae80d92 dev/cardputer-r67-r6-opll-compat-fix9-20261211
+d20eae21fc77a89c55bc34c50c8d608b3ec071f7 dev/cardputer-r67-ui-production-20261107
+fceb3292eaedf31f5875f9216b5741407ffb91e6 dev/cardputer-r67-ym2413-realtime-fix1-20261208
+19c7be988ec3ef4118a0a1455a56b9861962464b dev/cardputer-r67-ym2413-realtime-fix2-20261208
+f93068097eb9483ab2f7057801efbaa438cfb008 dev/cardputer-r67-ym2413-stream-fix6-20261209
+0546990e8e8d7db55d52fe6255a657ca48c4b9b8 dev/cardputer-r67-ym2413-wav-parity-fix7-20261210
+351b9601d7aa06665cee038a4efcad4fc77eb2ad dev/cores3-module-audio-r6-fm-safe-20261026
+96c090c186c6ee7be74c034e95cae6dc2abc1703 dev/cores3-module-audio-unified028-20261025
+a3956f7f977f1af227fdc2505cbf0deec503809e dev/cores3-r7-fidelity-silentpcm-20261104
+186efd858e01be1feb54e3488224891beb194de0 dev/cores3-r7-fix1-c140-audio-throughput-20261104
+1496536e0bd79d079efdea4fe5e2635927d35690 dev/cores3-r7-fix2-ym2413-rhythm-20261104
+56b0efbcafe0566ea468a2ff2fcaa76a0c459066 dev/cores3-r7-fix3-c140-audio-underrun-20261104
+2ee86e611ac9ce09369a91b8f189c60b38760cb5 dev/cores3-r7-fix4-c140-romcache-20261104
+083c4749fdf178c74a64cdbe9fc766b4b3a95151 dev/cores3-r7-fix5-c140-audio-fifo-20261104
+fc4be5511abcbf16440849466300656f71921172 dev/cores3-r7-fix6-restore-r67-ui-volume-20261104
+a9916465ebac217a93e100f1aa99fd191dc37b9e dev/cores3-r67-c140-44100-command-hotpath-20261104
+bdd05b6056da46b212679673fa0a14b1297a350b dev/cores3-r67-c140-gain-parity-20261104
+0e49e5e758316770e3b3ff8c375e7166f261f1c0 dev/cores3-r67-c140-stream-ui-20261104
+17181eefb4c825d35ec41dee07262c69e3bc3dfa dev/cores3-r67-fix3-c140-voice-parity-20261104
+3aa59b6d5638b08ec70aa7e2728e560901e8d0ce dev/cores3-r67-fix4-ay-gain-tab5-parity-20261104
+30fa19e3c08b7cc364a745cff9d63555db2d804b dev/cores3-r67-fix5-fm-headroom-20261104
+6918e34587c5ca9af89acdd4898a99cff31b3e8c dev/cores3-r67-fix6-mixer-sum-ceiling-20261104
+d80a3696b3b772a61818c94ef8adda7a2d77a50a dev/cores3-r67-fix7-c140-unclip-premix-20261104
+62d9489b84bf29e2e3b347995f37f6302433df2f dev/cores3-r67-fix8-ym2151-tone-parity-20261104
+8747b4f8cec22dc87c26969fe880b1ec8fb068d0 dev/cores3-r67-pr41-c140-premix-unclip-20261104
+4569807dd4f00bb20324d1ddc3c48c79ef02dab3 dev/cores3-r67-pr42-c140-romcache-realpath-20261105
+7827b57ec3678f30b7abf75b020d740b6df30812 dev/cores3-r67-pr43-i2s-dma-core0-20261105
+9163b70a4b215f75e45b66acfd912138b41387d2 dev/cores3-r67-pr44-i2s-dma-headroom-20261105
+ce45b44367481c63f3f1848f25e550b595e51351 dev/cores3-r67-pr45-zero-audio-timestamps-20261105
+dbe25180e7bbc655246ffa85189265d1c60a9ec5 dev/cores3-r67-pr46-signed64-div16-hotpath-20261105
+7adea97af630e41e0a0c9031cbe88c1a86937e1a dev/cores3-r67-pr47-c140-boundary-runs-20261105
+93fb2ba39f316eb0938dc355ff62c0101dcc0259 dev/cores3-r67-pr48-exact-32bit-limiter-20261105
+321c396e2bbe116e578ba603397470deb641a45e dev/cores3-r67-pr49-c140-adaptive-voice-budget-20261105
+df20cf2e7fcc4e6529c03da597fabedfd859d4a0 dev/cores3-r67-pr50-early-voice-budget-no-producer-sleep-20261105
+289596138b1d6500a35732581b19329457acc20b dev/cores3-r67-pr51-fixed-c140-16voices-20261105
+a54a0317bf94a02883ba90a1c0a23d9ee11196c1 dev/cores3-r67-pr52-remove-producer-sleep-20261105
+e493abe8d8d1d378f241d9f3fc9a4fe57e073569 dev/cores3-r67-pr53-isolate-audiogen-on-cpu1-20261105
+412ff678c5dcc2ed5052e9bf178c8abcd162e65e dev/cores3-r67-pr54-exact-dc32-hotpath-20261105
+4ee57ebee7847e16f0f60ec8e934363fceca57dc dev/cores3-r67-pr55-vgm-sequential-dram-cache-20261105
+74256a2b85a291591bbb79a86da06f97501dc51c dev/cores3-r67-pr56-es8388-volume-repair-20261105
+6637b496f058ce8116138e009d42b3597a032d9a dev/cores3-r67-pr57-iram-vgm-parser-20261105
+cb00a65903f400aa16c707729f2c11a2b2e5f8dd dev/cores3-r67-pr58-c140-internal-rom-staging-20261106
+ef34d41071c3188b1de81eae89a2056ab6cf80b1 dev/cores3-r67-pr59-smooth-dma-refill-20261106
+9b4f698cd647cad4027e1dcd3d4c10900e0c6084 dev/cores3-r67-pr60-i2s-partial-write-ownership-20261106
+044e0cd91f412fa1646b15e95ad896a0274057c5 dev/cores3-r67-tab5-all-sound-cores-20261104
+d2761e714401816a069d603c2ef910268e3c02b7 dev/reference-wav-tools-win64-20261103
+7806b9d877e243789baaeb2a098f2061e315cfa3 dev/tab5-m5unified-0.2.28-m5gfx-0.2.35-20261025
+17d5e0b1881873aa463dbc783534c278f1496232 dev/tab5-r62-multichip-fidelity-20261103
+3f7b55157dc59e562c5e889ea49e90e7aee6f4e6 dev/tab5-r63-c352-divider-20261103
+7b9751219e56fd47fd3354d9dcd243fa323231de dev/tab5-r64-msm6258-divider-20261103
+20c74de2995c2e53d5c6af246a9416db8e8ee8a6 dev/tab5-r65-output-tail-level-20261103
+3b6a48f352c59420d492237fe67a57c4f754da39 dev/tab5-r66-silence-vs-gate-20261103
+218e2514d015d9fdfe6613071a7157dea92ddd44 dev/tab5-r67-silent-pcm-proven-20261104
+5847fc04a3399016357f36676d70610bc7f9326d dev/tab5-r68-mp3-flac-playback-20261123
+5ccd7d7437b8b982ce130917e9eac9b4f40890ff docs/cardputer-r6-sharecode-20261026
+824e4304c5202ea48a8a0d324d33b4bdd185fceb docs/cores3-r6-share-code-20261026
+8f79cf17bc08f613aecfac418a42cf02a41acd2a docs/tab5-share-code-release-20261025
+8aa1297014ba3219ab3b2083f010b680f25dcb63 main
+f5d2e45e9dff8964a860e02589fce0e90a412f0a release/cardputer-r67-cover-minimal-player-clean-20261110
+aaa150528841e52dde2081be0646cb931b79b416 release/cardputer-r67-microsd-production-20261107
+428e82fae8c25b7a739031336523dcb2a905a382 release/cardputer-r67-png-cover-fix-20261110
+f6f7dff5f9d98389db51eec42144c356a0a37c52 release/cardputer-r67-thumbnail-ui-clean-20261110
+2f5bf1df4119fccf238f29043665826c5dc00e64 release/cores3-r67-production-clean-20261107
+0f311eb3a2a2fa690a9665cb2f8025c61c622970 stable/atom-echo-s3r-pre-r6-20261026
+b6561e891c6c860c1d1fc41bf468946518c7cea4 stable/cardputer-r5-pre-r6-20261026
+cb1c77d5d59a38adcf7f10564c2b23eaab3a5dfe stable/cardputer-r6-unified028-20261026
+492892f2562348fe852b14c8c4882e5e7f7af1f4 stable/cores3-r6-unified028-20261026
+1645a693941321ce460239bc39d296d60952f4a3 stable/cores3-v098-pre-r6-20261026
+d20fa03207660aa228013761cd8bc32437b16e4d stable/tab5-r61-ym2151-kon-phase-20261025
+8ab06296e1b133351376b67d73cf7c0416334539 stable/tab5-r61-ym2151-unified028-20261025
+027b71f4056a46058acbb6e828566c569f7859de stable/tab5-r67-no-pop-20261104
+742d3143bfe845d99f8531f68eacf1e25f1dab1f tab5/ym2151-keyon-r62-isolated-20261025
+5f8742c3f9875c20e6226634605c7e39a2c4bf8e tab5/ym2151-kon-c1-m2-fix-20261025
+225805520f3799683c71506ac186274b2de57004 tab5/ym2151-r5-algo0-feedback-20261025
+6253b49284ba720601a90e358d25963dbf7debaa tools/ymfm-reference-host-20261025
+
+=== 4. フルソースの取得例 ===
+git clone https://github.com/Layer812/vgmM5.git
+cd vgmM5
+git checkout <上記のコミットSHA>
+git ls-tree -r HEAD
+git show <commit-SHA>:<path>
+root/はAtomS3R/CoreS3、cardputer/はCardputer、tab5/firmware/はTab5、lib/vgmM5libは共通音源。現行の実装と旧版の同名ファイルを混同しない。
+詳細な状況や次の課題: handoff.txt / backlog.txt / rule.txt。
+音楽VGM、WAV、個人データ、機密情報、非公開デバイスの全flashはGitソース掲載の対象外。
