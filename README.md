@@ -1,4 +1,17 @@
 # vgmM5
+
+## 全機種開発引き継ぎ / All-device development handoff (2026-12-18)
+
+本プロジェクトの全対応機種（AtomS3R / Cardputer / CoreS3 / Module Audio / Tab5）を他の開発ツールに引き継ぐ際は、まず次のGit管理ファイルを参照してください。公開済みmainと実機未確認の開発ブランチを混同しないでください。
+
+- [rule.txt — 全機種開発規約・安全制約](rule.txt)
+- [handoff.txt — 機種別実装構造、現在地、実機の合否、過去の失敗](handoff.txt)
+- [backlog.txt — 全機種の今後の実装課題と検証条件](backlog.txt)
+- [source_manifest.txt — mainの全trackedファイルと99ブランチ固定SHA索引](source_manifest.txt)
+- [archive/project-upload-20260730/README.txt — 旧プロジェクト添付ソース21点の照合と保管](archive/project-upload-20260730/README.txt)
+
+**Source / reproducibility:** The repository holds the production source for every listed device; experimental changes remain at the exact Git commits shown in the handoff/manifest files. A native build PASS or WAV match is **not** hardware audio validation. Never merge a Draft trial or overwrite a device partition without checking its actual boot mode and protected data.
+
 vgm and mdx player for M5Stack
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
