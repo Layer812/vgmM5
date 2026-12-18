@@ -1,0 +1,20 @@
+vgmM5 全機種共通開発ルール R1
+発行日: 2026-12-18 JST
+正本: https://github.com/Layer812/vgmM5
+適用対象: AtomS3/Atom Echo S3R、Cardputer、CoreS3内蔵Speaker、CoreS3+Module Audio ES8388、M5Stack Tab5、共有音源ライブラリ、全ビルド・テスト・配布手順。
+
+0. 本規約は現状と将来の開発を他のツールに引き継ぐための作業ルール。ユーザーの明示的な指示を最優先する。現状と未完了事項は同じGitHubルートの handoff.txt / backlog.txt / source_manifest.txt を読むこと。
+1. 作業開始時に main の rule.txt、handoff.txt、backlog.txt、source_manifest.txt を必ず確認。今回変更する機種のREADME、platformio.ini、ソース、保護版SHA、PR本文、ブランチHEAD、CI結果も確認してから作業する。文書の古さと矛盾を確認し、最新Git状態と実機証言を優先する。
+2. 全機種に跨る共通コードの変更は各機種に影響する。変更を小さく分離し、Atom/USB、Cardputer、CoreS3 Speaker、CoreS3 ES8388、Tab5/ESP32-P4、VGM、VGZ、MDX/PDX、各種音源を別々に回帰確認する。1機種の音声不具合を直すため他機種の既存合格版を壊さない。
+3. mainは公開基準。未完成・実機未確認の音質変更、危険なフラッシュ移行、効果なしと判明した実験を勝手にmainへ統合しない。各機種のstable/release基準とDraft PRを保護する。force push、履歴の改変、承認なしの機種横断マージを禁止する。
+4. 状態の語義: SOURCE EXISTS=Gitコミットに存在、HOST TEST PASS=PCでのみ通過、NATIVE BUILD PASS=対象MCUツールチェーンでビルド成功、FLASH PASS=実機へ書込照合、AUDIO HW PASS=ユーザー実機聴感/機能を確認。これらを混同しない。「WAV一致」「ビルドPASS」だけで音の乱れを修正したと宣言しない。
+5. テストと検証は通常ビルドと改修の中で一度に行う。無駄な診断専用ラン、繰り返しの確認、無条件のバックアップ要求を挟まない。必要な観測は有効/無効を1つの定義で切替可能にする。ユーザーの時間を最優先し、成果物を提示する。
+6. LCD・キーボード/タッチ/SD処理はリアルタイム音声生成を妨げない。音声経路でのブロックするSerial出力、重複した待機、SD画像デコード、過度なタイマー計測を避ける。ファイラーは操作応答優先、一覧メタ情報と画像は非同期に到着次第描画する。最小フォントで情報を押し込まない。
+7. 音源コアは混ぜない。旧YM2413 R6と新R31の比較は別ブランチで維持し、どのVGM opcodeがどのコアに届くか、実機で何が動いているか追跡できる識別子を持つ。Cardputer FIX9はPR #81の比較版であって、成功認定・main統合されていない。
+8. フラッシュは機種ごとの実際のパーティション・起動方式・BIN範囲に従う。APP-ONLYが成立する実機でのみ適用し、ブートローダー、パーティション、NVS、楽曲SD、ユーザーデータ、HumanXDF等を無断変更しない。全消去禁止。BIN SHA256と適切な範囲のreadbackを行う。必要な場合以外自動リセットしない。
+9. 特にTab5はNuttX SIMPLE_BOOT状態なら、ESP-IDF用0x10000 APP書込みがNuttXイメージと衝突し得る。Tab5 R68 PR #72を通常のAPP-ONLYで強行しない。現物構成と保護要件なしにオフセットを決め打ちしない。
+10. 本リポジトリはソース公開だが、第三者素材・音楽VGM/VGZ/MDX/PDX、許諾不明の画像、個人のWi-Fi認証情報、トークン、ユーザーデータ、実機フラッシュダンプをGitへ無断投稿しない。READMEに記載のMIT/GPL/zlib/フォント/BSD等の各素材の権利表示を確認する。
+11. 開発時の役割分担: src/ + root platformio.iniはAtomS3R/CoreS3側の既存系統、cardputer/はCardputer、tab5/firmware/はTab5、lib/vgmM5lib/は共通音源。名前が似た古いc/hを理由なく差替えない。ルートのsrc/とcardputer/src/とtab5/firmware/src/には違う世代の同名ソースがある。
+12. 各作業終了時に最新HEAD/PR/CI/実機結果、修正内容、戻し方、次工程、未確認・不合格を handoff.txt と backlog.txt に反映。履歴を消さず追記または状態更新する。rule.txtの方針変更はユーザー合意の上で行う。引き継ぎドキュメントが古ければ更新を優先する。
+13. Gitの保存先: mainは保護基準。別ブランチの実装はmainに混ぜなくてもGit公開済みだが、引き継ぎ文書にBRANCH + SHAを必ず記録する。別ツールではそのSHAをcheckoutして完全なコードを取得できる。コミットに存在しないローカルの一時ファイルは「Git掲載済み」と言わない。
+14. 順序: source_manifest.txtで全ファイルを確認 → handoff.txtで機種と現状を把握 → backlog.txtで最優先の未完了課題を選ぶ → 該当PRのブランチをcheckout → 制約を保護して実装/ビルド → 結果と課題をGitのテキストへ更新。
