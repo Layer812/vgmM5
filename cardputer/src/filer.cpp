@@ -248,7 +248,7 @@ static bool browser_make_path(char* out, size_t cap, const char* item) {
   return written >= 0 && (size_t)written < cap;
 }
 
-static void browser_draw_info(int selection) {
+static void browser_draw_info(int selection,bool load_artwork) {
   auto& lcd=M5Cardputer.Display;
   lcd.fillRect(144,27,96,108,BLACK);
   lcd.drawFastVLine(143,27,108,0x2C68);
@@ -264,7 +264,12 @@ static void browser_draw_info(int selection) {
       entry.type==TYPE_UDIR ? cardputer_artwork::PARENT :
       entry.type==TYPE_SDIR ? cardputer_artwork::FOLDER :
       entry.type==TYPE_MDX ? cardputer_artwork::MDX : cardputer_artwork::VGM;
-  // The *same* art resolver draws the browser and now-playing views.
+  // Scrolling never opens/decodes artwork or headers. Decode at most once
+  // after the cursor settles; decoded RGB565 thumbnails stay cached in RAM.
+  if(!load_artwork) {
+    cardputer_artwork::draw_placeholder(path,kind,161,31,62);
+    return;
+  }
   cardputer_artwork::draw(path,kind,161,31,62);
 
   const char* format=dir?"DIR":entry.type==TYPE_MDX?"MDX":"VGM";
@@ -348,11 +353,13 @@ void dispfiles(int offset, int chosen, bool start) {
     }
     lcd.drawString(text,6,y+2);
   }
-  browser_draw_info(chosen);
+  browser_draw_info(chosen,false);
 }
 
 int selectfile() {
   browser_help_visible=false;
+  bool artwork_loaded=false;
+  uint32_t artwork_idle_since=millis();
   if(filenum<0)filenum=0;
   if(filenum>0&&sel>=filenum)sel=filenum-1;
   if(sel<0)sel=0;
@@ -390,14 +397,21 @@ int selectfile() {
   while(1) {
     delay(10); // Keyboard polling must yield to the sound and DMA tasks.
     M5Cardputer.update();
-    if(!M5Cardputer.Keyboard.isChange())continue;
+    if(!M5Cardputer.Keyboard.isChange()) {
+      if(!browser_help_visible && !artwork_loaded && filenum>0 &&
+          (uint32_t)(millis()-artwork_idle_since)>=130u) {
+        browser_draw_info(sel,true);
+        artwork_loaded=true;
+      }
+      continue;
+    }
     const auto state=M5Cardputer.Keyboard.keysState();
 
     if(M5Cardputer.Keyboard.isKeyPressed('m')) {
       if(browser_help_visible) {
         browser_help_visible=false;
         disptitle(STATCLR,(char*)"");
-        if(filenum>0)dispfiles(disp,sel,false);
+        if(filenum>0) {dispfiles(disp,sel,false); artwork_loaded=false; artwork_idle_since=millis();}
         else return -1;
       } else {
         dispmenu();
@@ -407,7 +421,7 @@ int selectfile() {
     if(browser_help_visible) {
       browser_help_visible=false;
       disptitle(STATCLR,(char*)"");
-      if(filenum>0)dispfiles(disp,sel,false);
+      if(filenum>0) {dispfiles(disp,sel,false); artwork_loaded=false; artwork_idle_since=millis();}
       else return -1;
       continue;
     }
@@ -429,6 +443,8 @@ int selectfile() {
       sel=sel+DISPMAX<filenum?sel+DISPMAX:filenum-1; moved=true;
     }
     if(moved) {
+      artwork_loaded=false;
+      artwork_idle_since=millis();
       disp=(sel/DISPMAX)*DISPMAX;
       dispfiles(disp,sel,false);
       continue;

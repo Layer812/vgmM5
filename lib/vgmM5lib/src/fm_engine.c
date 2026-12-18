@@ -44,12 +44,21 @@ static void init_tables() {
     for (int i = 0; i < 128; i++) {
         if (i == 0) RATE_TABLE[i] = 0;
         else {
+#if defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)
+            const float val = 64.0f * powf(2.0f, (float)i / 4.0f);
+            if (val > (float)(EG_MAX / 8)) {
+                RATE_TABLE[i] = EG_MAX / 8;
+            } else {
+                RATE_TABLE[i] = (uint32_t)val;
+            }
+#else
             double val = 64.0 * pow(2.0, (double)i / 4.0);
             if (val > (double)(EG_MAX / 8)) {
                 RATE_TABLE[i] = EG_MAX / 8;
             } else {
                 RATE_TABLE[i] = (uint32_t)val;
             }
+#endif
         }
     }
     for (int p = 0; p < 256; p++) {
@@ -77,9 +86,17 @@ static inline uint32_t ym2151_phase_advance_mod32(float advance) {
         return (uint32_t)advance;
     }
     if (!isfinite(advance)) return 0u;  /* invalid input: never convert NaN/Inf */
+#if defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)
+    // Single-precision out-of-range reduction on the ESP32-S3.
+    const float modulus=4294967296.0f;
+    float rem=fmodf(advance,modulus);
+    if (rem<0.0f)rem+=modulus;
+    return (uint32_t)rem;
+#else
     double rem = fmod((double)advance, 4294967296.0);
     if (rem < 0.0) rem += 4294967296.0;
     return (uint32_t)rem;
+#endif
 }
 
 static void update_phase_step(FMSoundEngine *engine, int ch) {
@@ -717,7 +734,12 @@ void fm_engine_init(FMSoundEngine *engine, uint32_t sample_rate, uint32_t clock,
     if (engine->chip_type == CHIP_YM2612 || engine->chip_type == CHIP_YM2203 || engine->chip_type == CHIP_YM2608 || engine->chip_type == CHIP_YM2610) {
         engine->lfo_step = 0; // YM2203はLFO自体が存在せず、YM2612等はレジスタ0x22で有効化されるまで停止
     } else {
-        engine->lfo_step = (uint32_t)((5.0 * 4294967296.0) / engine->sample_rate); 
+#if defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)
+        // Exact integer equivalent for 5Hz LFO increment; no double.
+        engine->lfo_step = (uint32_t)((5ULL << 32) / engine->sample_rate);
+#else
+        engine->lfo_step = (uint32_t)((5.0 * 4294967296.0) / engine->sample_rate);
+#endif 
     }
     engine->opl2_lfo_am_step = (uint32_t)((3.7f * 4294967296.0f) / (float)sample_rate);
     engine->opl2_lfo_pm_step = (uint32_t)((6.1f * 4294967296.0f) / (float)sample_rate);

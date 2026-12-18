@@ -74,6 +74,12 @@ uint32_t actual_sample_rate = 48000;
 uint32_t actual_sample_rate = 44100;
 #endif
 uint8_t chip_type = 0;
+// R67 FIX5: the R31 OPLL is NOT part of the legacy FM chip selector.
+// The R67 migration removed CHIP_YM2413 assignment, leaving chip_type
+// stale (or initialized to CHIP_YM2151=0). The old task limiter then
+// misidentified YM2413+AY as YM2151 and slept every four audio blocks.
+// Keep the FM engine selector separate from the generation pacing policy.
+static bool audio_legacy_fm_pacing = false;
 bool prebuffering = false;
 int currentSong = 0;
 
@@ -349,6 +355,7 @@ static int vgm_cmd_debug_count = 0;
 bool vgm_engine_play(const char* filepath, bool use_sd) {
     // Always stop and clean up before starting a new song, regardless of current state
     vgm_engine_stop();
+    audio_legacy_fm_pacing = false; // a new track never inherits prior FM scheduling
     
     // Additionally, free vgm_data if it was heap-allocated (not MMAPed)
     if (vgm_mmap_handle == 0 && vgm_data != nullptr) {
@@ -723,6 +730,7 @@ bool vgm_engine_play(const char* filepath, bool use_sd) {
         else if (vgm_ym2203_clock != 0) { chip_type = CHIP_YM2203; fm_clock = vgm_ym2203_clock & 0x3FFFFFFF; }
         else if (vgm_ym3812_clock != 0) { chip_type = CHIP_YM3812; fm_clock = vgm_ym3812_clock & 0x3FFFFFFF; }
         else                            { chip_type = CHIP_YM2151; fm_clock = vgm_ym2151_clock & 0x3FFFFFFF; }
+        audio_legacy_fm_pacing = (chip_type == CHIP_YM2151 || chip_type == CHIP_YM2608);
         fm_engine_init(&g_fm_engine, actual_sample_rate, fm_clock, chip_type);
         pcm_engine_opn_init(&g_pcm_engine, fm_clock, chip_type);
         
@@ -856,6 +864,7 @@ bool vgm_engine_play(const char* filepath, bool use_sd) {
             vgm_stream_file.seek(scan_ptr);
             while (scan_ptr < vgm_file_size) {
                 uint8_t cmd = vgm_stream_file.read(); scan_ptr++;
+                if (cmd == 0x66) break; // VGM end; GD3 metadata is not audio
                 if (cmd == 0x67) {
                     uint8_t marker = vgm_stream_file.read(); scan_ptr++;
                     if (marker != 0x66) {
@@ -917,6 +926,7 @@ bool vgm_engine_play(const char* filepath, bool use_sd) {
                     vgm_stream_file.seek(scan_ptr);
                     while (scan_ptr < vgm_file_size) {
                         uint8_t cmd = vgm_stream_file.read(); scan_ptr++;
+                        if (cmd == 0x66) break; // VGM end; GD3 metadata is not audio
                         if (cmd == 0x67) {
                             uint8_t marker = vgm_stream_file.read(); scan_ptr++;
                             if (marker != 0x66) {
@@ -953,6 +963,7 @@ bool vgm_engine_play(const char* filepath, bool use_sd) {
         int pcm_block_count = 0;
         while (scan_ptr < vgm_file_size) {
             uint8_t cmd = vgm_data[scan_ptr++];
+            if (cmd == 0x66) break; // VGM end; GD3 metadata is not audio
             if (cmd == 0x67) {
                 // Validate: 0x67 must be followed by 0x66 (VGM spec)
                 if (scan_ptr >= vgm_file_size) break;
@@ -1360,7 +1371,7 @@ void audio_generate_task(void *args) {
             if (isPaused) break;
             if (wav_count < (WAV_BUFF_COUNT - 4)) {
                 processAudioBlock();
-                if (chip_type == CHIP_YM2151 || chip_type == CHIP_YM2608) {
+                if (audio_legacy_fm_pacing) {
                     consecutive_blocks++;
                     if (consecutive_blocks >= 4) {
                         vTaskDelay(1);
@@ -1406,7 +1417,24 @@ void audio_play_task(void *args) {
                 i2s_write(I2S_NUM_0, (const void *)wav_buff[rd], wav_buff_size[rd] * 4, &bytes_written, portMAX_DELAY);
                 queued = (bytes_written > 0);
             } else {
+#if defined(IS_CARDPUTER)
+                // The Cardputer speaker is mono. M5Unified sums stereo L/R
+                // when output config is mono, so the old interleaved feed
+                // doubled the signal and could clip/distort. Average before
+                // output and keep samples alive for the async Speaker task.
+                static int16_t mono_pcm[WAV_BUFF_COUNT][BUFF_SIZE];
+                const size_t frames = wav_buff_size[rd];
+                int16_t *dst = mono_pcm[rd];
+                const int16_t *src = wav_buff[rd];
+                for (size_t i = 0; i < frames; ++i) {
+                    dst[i] = (int16_t)(((int32_t)src[i*2] + src[i*2+1]) / 2);
+                }
+                queued = M5.Speaker.playRaw((const int16_t*)dst,
+                                            frames, actual_sample_rate,
+                                            false, 1, 0, false);
+#else
                 queued = M5.Speaker.playRaw((const int16_t *)wav_buff[rd], wav_buff_size[rd] * 2, actual_sample_rate, true, 1, 0, false);
+#endif
             }
 #endif
             if (queued) {
@@ -1415,7 +1443,13 @@ void audio_play_task(void *args) {
                 if (wav_count <= (WAV_BUFF_COUNT / 2)) {
                     xSemaphoreGive(xSemaphore);
                 }
+#if defined(IS_CARDPUTER)
+                // playRaw itself applies backpressure when its queue is
+                // full. Do not add another fixed 8ms pacing delay.
+                vTaskDelay(1);
+#else
                 vTaskDelay(pdMS_TO_TICKS(8));
+#endif
             } else {
                 vTaskDelay(1);
             }
@@ -1425,7 +1459,13 @@ void audio_play_task(void *args) {
                 size_t bytes_written = 0;
                 i2s_write(I2S_NUM_0, (const void *)idle_silence, sizeof(idle_silence), &bytes_written, portMAX_DELAY);
             } else {
+#if defined(IS_CARDPUTER)
+                // Do not enqueue 512 samples of synthetic silence while
+                // VGM prebuffers or catches up. Keep the speaker queue
+                // available for newly generated real PCM.
+#else
                 M5.Speaker.playRaw(idle_silence, 512 * 2, actual_sample_rate, true, 1, 0, false);
+#endif
             }
             vTaskDelay(1);
         }
@@ -1544,6 +1584,9 @@ skip_es8388_init:
 #endif
     spk_cfg.dma_buf_len = 512; 
     spk_cfg.dma_buf_count = 8;
+#if defined(IS_CARDPUTER)
+    spk_cfg.stereo = false; // Cardputer physical speaker is mono.
+#endif
     spk_cfg.task_pinned_core = 0; 
     spk_cfg.task_priority = configMAX_PRIORITIES - 1;
     
