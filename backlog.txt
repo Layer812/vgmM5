@@ -1,0 +1,71 @@
+vgmM5 全機種開発バックログ R1
+更新: 2026-12-18 JST
+運用: 未着手=OPEN, 実装済み実機未確認=CANDIDATE, 実機失敗=HOLD, 実機合格=HW_PASS, 保護版=PROTECTED。
+各IDの変更は実装コミットSHA/Actions run/実機報告を同じ行または直下に追記。実施順はユーザー指示で変わる。単なるCI PASSをHW_PASSと呼ばない。
+
+========================================================================
+最高優先: 保護・引き継ぎ・ビルド再現
+========================================================================
+ALL-001 [PROTECTED] mainの公開R67各機種のソース/ビルド基準を保護。main基準 a0a0f974dec0a6f673646512f2eafa2b5e51e602（ドキュメント追加前）。勝手な全機種マージをしない。
+ALL-002 [DONE] root rule.txt、handoff.txt、backlog.txt、source_manifest.txtのGit管理を確立。各対応機種/音源/分岐/失敗/未確認/実施予定を記録。常にmainから参照できること。READMEに入り口リンクを追加。
+ALL-003 [OPEN] ソースの再現性: 各機種ビルドを一つの統合CIで機種別matrix実行（AtomS3R, Cardputer Standard/Classic, CoreS3, Tab5 ESP32-P4）。現行の個別CIを消さず、ビルド環境のpin、flash禁止、生成app SHAをmanifest化。パッチの影響範囲に応じて選択実行する。CI負荷をむやみに増やさない。
+ALL-004 [OPEN] 実機基準台帳: 機種、ROM/SDK、パーティション、起動OS、再生対象曲、実際に聞いた音、UI、固定SHAの関係を一行ずつ記録。未提出の実機ログを想像で埋めない。
+ALL-005 [OPEN] 音源横断ホスト回帰: YM2151/YM2413/AY/SCC/SCC+/C140/C352/MSM6258/OPNA/MDX/PDX、VGM WAIT/GDZ-GD3終了境界、ホストWAV/PCMリミッター、ステレオ/モノラル。元音色/クロックを勝手に変えない。
+ALL-006 [OPEN] 出荷／WebBurner／M5Burnerの版管理を Git build SHAと実配布BIN SHAで照合。照合できないものは「未照合」。第三者の音楽/画像/不適切なデータ、機密情報はGitへ入れない。
+ALL-007 [OPEN] 各PRの変更元、上流依存、権利表示を確定。mainのREADMEにあるオンライン機能の説明と、実際の公開版のオフライン専用実装との文書矛盾を解消（製品動作を変えない）。
+
+========================================================================
+Cardputer ESP32-S3
+========================================================================
+CP-001 [CANDIDATE] FIX9「本物のR6 YM2413」試験版とFIX8 R31版を同じ01 Opening YM2413+AYで実機比較。PR #81 / dev/cardputer-r67-r6-opll-compat-fix9-20261211 / SHA 7c665e29450085b99dc372ea1567449f0ae80d92。FIX9 native Standard/Classic PASS https://github.com/Layer812/vgmM5/actions/runs/48685702125。実機音の結果未報告。画面のR6表示と旧エンジン選択ログにより本当にFIX9が動いていることを確認できる。
+CP-002 [HOLD] FIX7は実機「音に変化なし」。FIX7（PR#79）を音声修正成功扱いしない。WAV出力の完全一致は実機I2S/スピーカーを保証しなかった。
+CP-003 [CANDIDATE] FIX8の非同期SDファイラーを実機で評価。PR#80 / SHA 2142c435241ea7b0d47f2047bac4b277cd3194b2。キー入力をフォルダ単位で止めない、8件到着順に表示、PNG/JPEGカバーは背景ワーカーで後描画。空フォルダ、親、再スキャン、深いディレクトリ、連続キー、SD抜去中のキャンセル、フォルダ自動再生の停止を避ける。FIX9にもFIX8ファイラー継承。
+CP-004 [OPEN] YM2413+AY実曲のPCM生成期限確認。44,100Hz/512frames=11,610us。実機で生成最大遅延、ソフトリング空き、M5Unifiedスピーカーキュー、I2S DMA経路の関係を分析。観測は低優先・ON/OFFひとつで無効化可能、リアルタイム処理からSerialをしない。既存の再生テスト内でのみ記録し、診断専用ランを要求しない。
+CP-005 [OPEN] FIX9が良音ならR6 OPLL音色/負荷/位相とR31を比較。変わらなければSpeaker/I2S供給・旧実行BIN・時計・キュー所有権を優先。二つの版を維持し、旧コードを無断削除しない。
+CP-006 [OPEN] AY8910の共有lib音量テーブル(12,000)とWAV基準(54,000)との差の扱いを単独音源/混合音源ごとに明示。FIX7でYM2413+AYのみに54,000補正したが実機反応は確認されていない。ゲインを盲目的に上げてノイズを隠さない。
+CP-007 [OPEN] FIX8画像ワーカーとSD一覧ワーカーが音声/SDと競合しないこと、古い要求世代の無効化、GUIを止めずに処理が終わることを確認。UIフォントを小さくせず、視認性を維持。
+CP-008 [OPEN] FIX9の結果後に本番mainのCardputer R67へ統合するか判断。FIX5/6/7/8/9のDraftを未確認のまま全部mergeしない。旧R6安定枝 stable/cardputer-r6-unified028-20261026 と公開mainを保護。
+CP-009 [OPEN] 旧CardputerのオンラインDB/クラウド/Wi-Fiコードがsrc/に残っていても、R67 microSD専用UIへ意図せず再導入しない。ソースの再利用は明示的に行う。
+
+========================================================================
+CoreS3（内蔵スピーカー・Module Audioの両方）
+========================================================================
+CS-001 [OPEN] Dragon Saber Opening 1 100秒、YM2151＋最大22同時C140 voiceの実機PCM欠落を解消。CPU負荷に対しPCM生成512frame期限11,610us。PR44/45では最大14,175usとring=0を実測。音声チップの発音とDSP/出力の両面が要因候補。最優先は「欠落させないこと」で、声数を勝手に減らす妥協はしない。
+CS-002 [CANDIDATE] CoreS3 PR#55(開発通番PR56) ES8388音量修正、ACK失敗処理、実際のI2CアドレスとMuteをCoreS3 Module Audioの実機で確認。https://github.com/Layer812/vgmM5/pull/55 。内蔵Speaker側への変更は避ける。
+CS-003 [CANDIDATE] producer/consumerの負荷を平準化するPR#58(開発通番PR59、ring11で1block先行)の有効性を実曲で確認。ただしring0問題の根治と断定しない。
+CS-004 [CANDIDATE] partial i2s_write戻り値で未送信部分を保持するPR#59(開発通番PR60)を実機で比較。転送1回でリングを進めると欠落するソースバグは修正済だが、現物でshort writeしているかは未確認。
+CS-005 [HOLD] PR#54 VGM DRAM cache、PR#56 IRAM parser、PR#49 adaptive C140、PR#51固定16 voiceは当時の実機で改善せず／音声欠落が残った。別の根拠なしに採用しない。
+CS-006 [OPEN] 内蔵Speakerのmono playRawと外部ES8388 direct I2Sの処理、DMAバッファ、タスク配置、DAC音量を独立にA/B。両経路が異なるため片方の成功で合格としない。
+CS-007 [OPEN] 新たなCoreS3 PCM / C140変更時は本番mainのR67、両出力経路、C352/MDX、Tab5共有lib回帰を保護。新コードをTab5本番へ無断流用しない。
+
+========================================================================
+M5Stack Tab5（ESP32-P4）
+========================================================================
+T5-001 [PROTECTED] R67(2026-11-04 main) を保護。Tab5 R66-A ±1 LSB無音PCMは実機クリック消失の報告あり。R66-B 2ms fadeは実機で重度ノイズ、再導入禁止。PR #24で本番統合済み。
+T5-002 [CANDIDATE] R68 MP3/FLAC再生。PR#72 / dev/tab5-r68-mp3-flac-playback-20261123 SHA 5847fc04a3399016357f36676d70610bc7f9326d。ESP32-P4 native CI PASS、実機未試験。デコーダCore0非同期→512frame PCMリング、8–48kHz、mono/stereo。VGM/MDXとの排他、PLAY/STOP、自動次曲、終端サンプルを確認。
+T5-003 [OPEN SAFETY BLOCKER] 現在NuttX SIMPLE_BOOTのTab5に、ESP-IDF用R68 APP-only BINを0x10000へ書かない。現行NuttXは0x2000起点で0x10000を跨ぐ。安全なOS切替/起動方式を確立しない限り、本体書込みを保留する。PR#72記載の対処は追加実装要。
+T5-004 [OPEN] R68 FLAC/MP3の分数ch, sample-rate変換、長時間/末尾/曲変更時の音切れ、UIの読みやすさ、SDキューと音声キューの同時利用を実機検証。R67のFM/OPNA/MDX再生は維持。
+T5-005 [OPEN] R67の配布M5Burner BINとGitHub ActionsでビルドしたBINのSHA256を実際に照合（未照合）。独自bootloader/partition/USER DATA/HumanXDFを守る。
+
+========================================================================
+Atom Echo S3R / AtomS3R
+========================================================================
+AT-001 [CANDIDATE] USB MSC FIX3 PR#18。Arduino-ESP32 app_main pre-setup USB.begin()競合に対する明示的USB起動順変更、FFat no-autoformat、MSC/read-modify-write、CDC独立初期化のネイティブCI PASS。Windows実機でUSBドライブが持続するか／正しい容量表示/書込み/安全取り外しを確認。
+AT-002 [HOLD] FIX2実機でUSBドライブが一瞬出て消えた。FIX2を合格・出荷しない。
+AT-003 [OPEN] USBモードと再生モードの排他、ホールドボタン動作、NVS/FFat/flash消去をしないこと、音声/USB/ボタンの分岐を長時間運用確認。
+AT-004 [OPEN] root m5stack-atoms3のM5Unifiedバージョンを変更するならArduino USB内部挙動・USB mode定義・MSC初期化タイミングの再確認を必須とする。
+
+========================================================================
+共通音源／SD／配布と未確定
+========================================================================
+CH-001 [OPEN] VGM wait命令と44.1kHz frame上の各チップレジスタ書込タイミングをホストWAVだけでなく、実ファームウェアのPCM出力境界と比較。独立WAV比較で差が出ているため「音源完全一致」を根拠に実機不良を否定しない。
+CH-002 [OPEN] 旧R6 YM2413 / R31 Native YM2413 / Tab5 YM2413 の相違を、ソース、クロック、phase/EG、FM音色、rhythm、演算量で表にする。各系統を保存。
+CH-003 [OPEN] 各音源のVGM最大負荷（OPM＋C140、OPLL＋AY、C352、SCC、OPNA、MDX PDX）のコマンド同期、PCMリング、出力形式を機種別に検証。必要なCPU余裕は時間予算で定量化、増量バッファだけで誤魔化さない。
+CH-004 [OPEN] 共通lib API/ABIの互換性、FM/PCM/PSG/SSG/SCC構造体サイズ、二重include/複数global定義、旧版同名関数の混入防止。
+CH-005 [OPEN] 公開リポジトリの全ソース保存状況と著作権/ライセンス確認。古いユーザー提供ソース断片はarchiveに読み取り専用保存し、現在の実装へ自動上書きしない。音楽・ユーザー個人データをGitに上げない。
+
+========================================================================
+更新ログ
+========================================================================
+2026-12-18: mainに全機種ルール／引き継ぎ台帳／バックログ／Git source manifestを作成。main既存ソースと多機種開発ブランチ99本を監査。未確認項目をPASS扱いしない。
+次担当: 変更時はこの欄に「日時/担当機種/ID/旧SHA→新SHA/テスト/実機結果/次一手」を追記。実機の報告を受けるまでは候補状態のまま維持。
