@@ -137,15 +137,24 @@ static int16_t slot_output(const ym2413_core *s, r31_opll_native *p,const uint8_
     * F-Number, and native-clock count remain identical to STRICT. */
    /* On a mute-edge, use the EG_MAX level solely as the
     * waveform reference and interpolate down to silence. */
+#if defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)
+   const float reference_amp=smooth_mute_edge
+      ? 0.004940262207658599f : e->amplitude_target;
+   /* The Cardputer EG history, lookup and view are ALL float from entry
+    * to PCM. This path does not promote any per-slot operation to double. */
+   if(reference_amp>0.0f &&
+      (e->amplitude_previous != e->amplitude_target || smooth_mute_edge)){
+     const float interp=(e->amplitude_previous + e->amplitude_target)*0.5f;
+     int32_t v=(int32_t)lrintf((float)output*(interp/reference_amp));
+#else
    double at=smooth_mute_edge ? 0.0 : e->amplitude_target;
    double reference_amp=smooth_mute_edge ?
       0.004940262207658599 : at; /* 10^(-123*0.375/20) */
-   /* When native EG amplitudes are identical, interpolation is an identity.
-    * Preserve STRICT and smooth mute-edge behavior; no clock/pitch changes. */
    if(reference_amp>0.0 &&
       (e->amplitude_previous != e->amplitude_target || smooth_mute_edge)){
      double interp=opll_eg_smooth_view(e,0.5);
      int32_t v=(int32_t)lrint((double)output*(interp/reference_amp));
+#endif
      if(v>32767)v=32767;
      if(v< -32768)v=-32768;
      output=(int16_t)v;
@@ -187,7 +196,11 @@ static void update_phase_and_eg(const ym2413_core *s,r31_opll_native *p,const ui
     * Rhythm HH/TOM slots have type=3 and must not be held. */
    z->eg.force_zero_rate=(uint8_t)(o==0 && !(s->rhythm_mode && ch>=7) && !key);
    unsigned old_state=z->eg.phase;
+   #if defined(VGMM5_CARDPUTER_OPLL_FAST_FLOAT)
+   opll_eg_step_native(&z->eg);
+#else
    (void)opll_eg_tick_native(&z->eg);
+#endif
    if(old_state==OPLL_EG_DAMP&&z->eg.phase!=OPLL_EG_DAMP){
      if(s->rhythm_mode && ch>=7){
        /* Rhythm CH7/8: type=3, per-slot phase restart except HH and
